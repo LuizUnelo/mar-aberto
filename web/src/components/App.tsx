@@ -245,7 +245,7 @@ export default function App() {
 
       {/* legenda */}
       {data && (
-        <div className="glass absolute left-3 top-[7.5rem] z-10 w-56 rounded-md border border-border px-3 py-2.5 text-xs sm:top-16">
+        <div className="glass absolute left-3 top-[7.5rem] z-10 w-56 rounded-md border border-border px-3 py-2.5 text-xs xl:top-16">
           <div className="flex justify-between">
             <span className="font-semibold">
               {def.short} · {def.unit}
@@ -283,7 +283,7 @@ export default function App() {
       )}
 
       {/* botões do mapa */}
-      <div className="absolute right-3 top-[7.5rem] z-10 flex flex-col gap-2.5 sm:top-16">
+      <div className="absolute right-3 top-[7.5rem] z-10 flex flex-col gap-2.5 xl:top-16">
         <MapButton label="Camadas" active={panel === 'layers'} onClick={() => setPanel(panel === 'layers' ? null : 'layers')}>
           <Layers size={22} />
         </MapButton>
