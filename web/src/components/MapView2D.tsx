@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { contours, upsample } from '@/lib/grid';
 import { fieldCanvas, type FieldCanvas } from '@/lib/render';
 import { layer } from '@/lib/layers';
-import { arrowLayerOf, arrowsFor, DATA_BOX, depthLabels, scalarField, showIsobars, spotLabel, type MapProps } from './mapLayers';
+import { arrowLayerOf, arrowsFor, depthLabels, scalarField, showIsobars, spotLabel, type MapProps } from './mapLayers';
 
 /**
  * Mapa desenhado em canvas 2D, para navegadores sem WebGL.
@@ -34,6 +34,7 @@ export default function MapView2D({ data, state, waypoints, picked, gps, flyTo, 
       setView((v) => {
         if (v) return v;
         const pad = 16;
+        const DATA_BOX = data.region.box;
         const ppdX = (w - 2 * pad) / ((DATA_BOX.east - DATA_BOX.west) * K);
         const ppdY = (h - 2 * pad) / (DATA_BOX.north - DATA_BOX.south);
         return { lon: (DATA_BOX.west + DATA_BOX.east) / 2, lat: (DATA_BOX.north + DATA_BOX.south) / 2, ppd: Math.min(ppdX, ppdY) };
@@ -75,7 +76,7 @@ export default function MapView2D({ data, state, waypoints, picked, gps, flyTo, 
   }, [data, state.a, state.b, state.hour, state.ranges]);
 
   const depthLines = useMemo(() => contours((data.depth.nlat > 200 ? data.depth : upsample(data.depth, 2)), [50, 100, 200, 500, 1000, 2000, 3000]), [data]);
-  const depthTags = useMemo(() => depthLabels(depthLines), [depthLines]);
+  const depthTags = useMemo(() => depthLabels(depthLines, data.region.box), [depthLines]);
   const isotherms = useMemo(() => (state.isotherms ? contours(data.sst, Array.from({ length: 40 }, (_, i) => 22 + i * 0.5)) : []), [data, state.isotherms]);
   const isobars = useMemo(
     () => (showIsobars(state) ? contours(upsample(data.forecast.pressure[state.hour], 6), Array.from({ length: 40 }, (_, i) => 1000 + i)) : []),

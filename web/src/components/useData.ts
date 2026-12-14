@@ -5,8 +5,10 @@ import { sample, type Grid } from '@/lib/grid';
 import type { Currents, DatedGrid, Forecast } from '@/lib/data/types';
 import { allDays, loadDay, loadDepth, loadForecast, loadIndex, loadLand, localDate, type Index } from '@/lib/data/live';
 import { MS_TO_KN } from '@/lib/format';
+import { REGIONS, type Region, type RegionId } from '@/lib/regions';
 
 export type Loaded = {
+  region: Region;
   day: string; // AAAA-MM-DD escolhido
   sst: DatedGrid;
   chl: DatedGrid;
@@ -59,7 +61,8 @@ function speed(u: Grid, v: Grid, k: number): Grid {
 
 const todayBR = () => localDate(new Date().toISOString());
 
-export function useData() {
+export function useData(regionId: RegionId) {
+  const region = REGIONS[regionId];
   const [index, setIndex] = useState<Index | null>(null);
   const [forecast, setForecast] = useState<Forecast | null>(null);
   const [day, setDay] = useState<string | null>(null);
@@ -73,8 +76,9 @@ export function useData() {
   useEffect(() => {
     let alive = true;
     setError(null);
+    setIndex(null);
     (async () => {
-      const ix = await loadIndex();
+      const ix = await loadIndex(region.base);
       const fc = await loadForecast(ix);
       if (!alive) return;
       setIndex(ix);
@@ -91,17 +95,18 @@ export function useData() {
     return () => {
       alive = false;
     };
-  }, [attempt]);
+  }, [attempt, region.base]);
 
   // dados do dia escolhido
   useEffect(() => {
-    if (!index || !forecast || !day) return;
+    if (!index || !forecast || !day || index.base !== region.base) return;
     let alive = true;
     setBusy(true);
-    Promise.all([loadDay(index, day), loadDepth(), loadLand()])
+    Promise.all([loadDay(index, day), loadDepth(region.base), loadLand(region.base)])
       .then(([d, depth, land]) => {
         if (!alive) return;
         setData({
+          region,
           day,
           sst: d.sst,
           chl: { ...fillGaps(d.chl, d.sst), validAt: d.chl.validAt },
@@ -119,15 +124,15 @@ export function useData() {
     return () => {
       alive = false;
     };
-  }, [index, forecast, day]);
+  }, [index, forecast, day, region]);
 
   // confere sozinho a cada 15 minutos e quando a página volta a ficar visível
   const check = useCallback(async (): Promise<'novo' | 'igual'> => {
-    const ix = await loadIndex();
+    const ix = await loadIndex(region.base);
     if (index && ix.updatedAt === index.updatedAt) return 'igual';
     setAttempt((a) => a + 1);
     return 'novo';
-  }, [index]);
+  }, [index, region.base]);
 
   useEffect(() => {
     if (index?.mode !== 'live') return;

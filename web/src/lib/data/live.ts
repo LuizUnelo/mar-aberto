@@ -6,7 +6,6 @@ import type { Currents, DatedGrid, Forecast, Source } from './types';
  *   index.json, days/AAAA-MM-DD.json, wx.json, depth.json, land.json.
  * Sem index.json (prévia publicada no claude.ai) cai no retrato fixo em data/snapshot.
  */
-const BASE = './data/';
 
 type Packed = { lat0: number; lat1: number; lon0: number; lon1: number; nlat: number; nlon: number; b64: string; time?: string; source?: string };
 type PSst = Packed & { offset: number; scale: number };
@@ -17,6 +16,7 @@ type PWx = Packed & { t0: string; dt_h: number; nt: number; vars: { name: string
 export type LayerMeta = { source: string; time: string };
 export type DayEntry = { date: string; sst?: LayerMeta; chl?: LayerMeta; cur?: LayerMeta };
 export type Index = {
+  base: string; // pasta da região
   mode: 'live' | 'snapshot';
   updatedAt: string;
   today: string;
@@ -30,7 +30,7 @@ export type DayData = { sst: Sourced<DatedGrid>; chl: Sourced<DatedGrid>; cur: S
 const box = (p: Packed) => ({ lat0: p.lat0, lat1: p.lat1, lon0: p.lon0, lon1: p.lon1, nlat: p.nlat, nlon: p.nlon });
 
 async function getJSON<T>(name: string, fresh = false): Promise<T> {
-  const r = await fetch(BASE + name, fresh ? { cache: 'no-store' } : undefined);
+  const r = await fetch(name, fresh ? { cache: 'no-store' } : undefined);
   if (!r.ok) throw new Error(`Não foi possível carregar ${name} (${r.status})`);
   return r.json() as Promise<T>;
 }
@@ -63,15 +63,17 @@ async function decodeWx(p: PWx): Promise<Forecast> {
   return { times, u: series('u'), v: series('v'), pressure: series('p'), waveHeight: series('hs'), wavePeriod: series('tp'), waveDir: series('dp') };
 }
 
-export async function loadIndex(): Promise<Index> {
+export async function loadIndex(base: string): Promise<Index> {
   try {
-    const ix = await getJSON<Omit<Index, 'mode'>>(`index.json?t=${Date.now()}`, true);
-    return { ...ix, mode: 'live' };
-  } catch {
+    const ix = await getJSON<Omit<Index, 'mode' | 'base'>>(`${base}index.json?t=${Date.now()}`, true);
+    return { ...ix, base, mode: 'live' };
+  } catch (e) {
+    if (base !== './data/') throw new Error('Os dados deste litoral ainda estão sendo preparados. Tente de novo em alguns minutos.');
     // prévia sem robô: um dia só, o do retrato
-    const sst = await getJSON<PSst>('snapshot/sst.json');
+    const sst = await getJSON<PSst>('./data/snapshot/sst.json');
     const day = sst.time!.slice(0, 10);
     return {
+      base,
       mode: 'snapshot',
       updatedAt: '2026-12-02T12:00:00Z',
       today: day,
@@ -99,12 +101,12 @@ type DayFile = { sst?: PSst; chl?: PChl; cur?: PCur };
 function dayFile(ix: Index, date: string): Promise<DayFile> {
   if (ix.mode === 'snapshot') {
     return memo('snap', async () => ({
-      sst: await getJSON<PSst>('snapshot/sst.json'),
-      chl: await getJSON<PChl>('snapshot/chl.json'),
-      cur: await getJSON<PCur>('snapshot/cur.json'),
+      sst: await getJSON<PSst>('./data/snapshot/sst.json'),
+      chl: await getJSON<PChl>('./data/snapshot/chl.json'),
+      cur: await getJSON<PCur>('./data/snapshot/cur.json'),
     }));
   }
-  return memo(`${ix.updatedAt}/day/${date}`, () => getJSON<DayFile>(`days/${date}.json?v=${encodeURIComponent(ix.updatedAt)}`));
+  return memo(`${ix.base}${ix.updatedAt}/day/${date}`, () => getJSON<DayFile>(`${ix.base}days/${date}.json?v=${encodeURIComponent(ix.updatedAt)}`));
 }
 
 /** Dia com a camada: o próprio, senão o mais próximo antes dele, senão o mais próximo depois. */
@@ -132,18 +134,18 @@ export async function loadDay(ix: Index, date: string): Promise<DayData> {
 }
 
 export function loadForecast(ix: Index): Promise<Forecast> {
-  if (ix.mode === 'snapshot' || !ix.wx) return memo('snap-wx', async () => decodeWx(await getJSON<PWx>('snapshot/wx.json')));
-  return memo(`${ix.updatedAt}/wx`, async () => decodeWx(await getJSON<PWx>(`wx.json?v=${encodeURIComponent(ix.updatedAt)}`)));
+  if (ix.mode === 'snapshot' || !ix.wx) return memo('snap-wx', async () => decodeWx(await getJSON<PWx>('./data/snapshot/wx.json')));
+  return memo(`${ix.base}${ix.updatedAt}/wx`, async () => decodeWx(await getJSON<PWx>(`${ix.base}wx.json?v=${encodeURIComponent(ix.updatedAt)}`)));
 }
 
-export const loadDepth = () =>
-  memo('depth', async () => {
-    const p = await getJSON<Packed>('depth.json');
+export const loadDepth = (base: string) =>
+  memo(`${base}depth`, async () => {
+    const p = await getJSON<Packed>(`${base}depth.json`);
     const b = await gunzipBase64(p.b64);
     return { ...box(p), data: dequantize(b, (q) => (q / 3.5) ** 2) } as Grid;
   });
 
-export const loadLand = () => memo('land', () => getJSON<GeoJSON.FeatureCollection>('land.json'));
+export const loadLand = (base: string) => memo(`${base}land`, () => getJSON<GeoJSON.FeatureCollection>(`${base}land.json`));
 
 /** Data local (Brasília) de um instante ISO. */
 export const localDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });

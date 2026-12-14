@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Mar Aberto · ES',
-  description: 'Temperatura da água, clorofila, correntes, vento e ondas no litoral do Espírito Santo.',
+  description: 'Temperatura da água, clorofila, correntes, vento e ondas no litoral do Espírito Santo e do Rio de Janeiro.',
 };
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0b1218' };

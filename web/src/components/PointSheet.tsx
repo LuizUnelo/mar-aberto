@@ -78,7 +78,7 @@ export default function PointSheet({ data, lat, lon, hour, gps, waypointName, on
       </p>
 
       {outside ? (
-        <p className="rounded-md bg-surface-raised p-3 text-sm">Este ponto está fora da área coberta por enquanto (litoral do Espírito Santo).</p>
+        <p className="rounded-md bg-surface-raised p-3 text-sm">Este ponto está fora da área com dados deste litoral. Troque entre ES e RJ no alto da tela.</p>
       ) : onLand ? (
         <p className="rounded-md bg-surface-raised p-3 text-sm">Este ponto é em terra. Toque no mar para ver as condições.</p>
       ) : (

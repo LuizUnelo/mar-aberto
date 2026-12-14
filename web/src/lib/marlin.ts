@@ -23,7 +23,6 @@ export type Spot = {
   reasons: string[];
 };
 
-const BOX = { west: -41.15, east: -36.1, south: -21.8, north: -18.0 };
 const STEP = 0.05;
 const gauss = (x: number, mu: number, sigma: number) => Math.exp(-(((x - mu) / sigma) ** 2) / 2);
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -50,6 +49,8 @@ function nearestFront(f: (lat: number, lon: number) => number, lat: number, lon:
 }
 
 export function rankSpots(d: Loaded, perSpecies = 3): Spot[] {
+  const r = d.region.box;
+  const BOX = { west: r.west + 0.1, east: r.east - 0.1, south: r.south + 0.1, north: r.north - 0.1 };
   const logChl = (lat: number, lon: number) => {
     const v = sample(d.chl, lat, lon);
     return v > 0 ? Math.log10(v) : NaN;

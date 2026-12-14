@@ -8,3 +8,6 @@ __pycache__/
 web/public/data/index.json
 web/public/data/wx.json
 web/public/data/days/
+web/public/data/rj/index.json
+web/public/data/rj/wx.json
+web/public/data/rj/days/

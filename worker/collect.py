@@ -32,11 +32,27 @@ import numpy as np
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "web" / "public" / "data"
+DATA = ROOT / "web" / "public" / "data"
+OUT = DATA
 TZ = ZoneInfo("America/Sao_Paulo")
 
 # Área do ES (mesma do site)
-LAT0, LAT1, LON0, LON1 = -21.9, -17.9, -41.25, -36.0
+# Litorais cobertos. "dir" é a pasta dentro de data/ ("" = raiz, o ES desde o início).
+REGIONS = {
+    "es": {"box": (-21.9, -17.9, -41.25, -36.0), "dir": ""},
+    "rj": {"box": (-25.0, -21.0, -45.0, -39.5), "dir": "rj"},
+}
+LAT0, LAT1, LON0, LON1 = REGIONS["es"]["box"]
+SUB = ""  # subpasta da região atual no site publicado
+
+
+def use_region(key: str) -> None:
+    """Aponta as variáveis globais (área, pasta de saída) para uma região."""
+    global LAT0, LAT1, LON0, LON1, OUT, SUB
+    r = REGIONS[key]
+    LAT0, LAT1, LON0, LON1 = r["box"]
+    SUB = r["dir"]
+    OUT = DATA / SUB if SUB else DATA
 PAST_DAYS = 3  # dias observados antes de hoje
 FUTURE_DAYS = 5  # dias de previsão depois de hoje
 
@@ -174,8 +190,10 @@ def forecast_wx_pacioos() -> dict:
     now = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
     t0 = now - dt.timedelta(hours=now.hour % 3)
     t0s = t0.strftime("%Y-%m-%dT%H:%M:%SZ")
-    lat_q = "[(-22.0):1:(-17.5)]"
-    lon_q = "[(318.5):1:(324.5)]"
+    la0, la1 = np.floor(LAT0 * 2) / 2, np.ceil(LAT1 * 2) / 2
+    lo0, lo1 = np.floor(LON0 * 2) / 2 + 360, np.ceil(LON1 * 2) / 2 + 360
+    lat_q = f"[({la0}):1:({la1})]"
+    lon_q = f"[({lo0}):1:({lo1})]"
     gq = ",".join(f"{v}[({t0s}):1:(last)]{lat_q}{lon_q}" for v in ("ugrd10m", "vgrd10m", "prmslmsl"))
     gt, glats, glons, gg = csv_grid(get_text(f"{ERDDAP_PACIOOS}/ncep_global.csv0?{gq}", tries=2, timeout=60), 3, 1, 2)
     wq = ",".join(f"{v}[({t0s}):3:(last)][(0.0)]{lat_q}{lon_q}" for v in ("Thgt", "Tper", "Tdir"))
@@ -220,8 +238,8 @@ SITE = os.environ.get("SITE_URL", "https://luizunelo.github.io/mar-aberto")
 
 def forecast_wx_openmeteo() -> dict:
     """Mesmas variáveis pela Open-Meteo (modelos GFS/ECMWF e ondas), grade de 0,5°."""
-    lats = np.arange(-22.0, -17.49, 0.5)
-    lons = np.arange(-41.5, -35.49, 0.5)
+    lats = np.arange(np.floor(LAT0 * 2) / 2, np.ceil(LAT1 * 2) / 2 + 0.01, 0.5)
+    lons = np.arange(np.floor(LON0 * 2) / 2, np.ceil(LON1 * 2) / 2 + 0.01, 0.5)
     pts = [(la, lo) for la in lats for lo in lons]
     q = {
         "latitude": ",".join(f"{la:.1f}" for la, _ in pts),
@@ -276,7 +294,7 @@ def forecast_wx_openmeteo() -> dict:
 
 def previous_wx() -> dict:
     """A última previsão publicada no site, se ainda cobre as próximas horas."""
-    r = session.get(f"{SITE}/data/wx.json", timeout=60)
+    r = session.get(f"{SITE}/data/{SUB + '/' if SUB else ''}wx.json", timeout=60)
     r.raise_for_status()
     wx = r.json()
     t0 = dt.datetime.fromisoformat(wx["t0"].replace("Z", "+00:00"))
@@ -389,7 +407,7 @@ def copernicus(days: list[str], sst_by_day: dict, chl_by_day: dict, cur_by_day: 
 
 # ---------------------------------------------------------------- principal
 
-def main() -> int:
+def main_region() -> int:
     today = dt.datetime.now(TZ).date()
     days = [(today + dt.timedelta(days=k)).isoformat() for k in range(-PAST_DAYS, FUTURE_DAYS + 1)]
     log(f"Hoje (Brasília): {today}; dias: {days[0]} a {days[-1]}")
@@ -421,12 +439,12 @@ def main() -> int:
 
     # o que faltar e já estava publicado no site continua valendo
     try:
-        prev = session.get(f"{SITE}/data/index.json", timeout=60).json()
+        prev = session.get(f"{SITE}/data/{SUB + '/' if SUB else ''}index.json", timeout=60).json()
         for entry in prev.get("days", []):
             d = entry["date"]
             if d not in days or all(d in src for src in (sst_by_day, chl_by_day, cur_by_day)):
                 continue
-            old = session.get(f"{SITE}/data/days/{d}.json", timeout=60).json()
+            old = session.get(f"{SITE}/data/{SUB + '/' if SUB else ''}days/{d}.json", timeout=60).json()
             kept = []
             for key, src in (("sst", sst_by_day), ("chl", chl_by_day), ("cur", cur_by_day)):
                 if d not in src and key in old:
@@ -467,6 +485,44 @@ def main() -> int:
         log("Faltou temperatura ou previsão: o site publicado continua com a versão anterior.")
         return 1
     return 0 if errors == 0 else 0  # parcial ainda publica
+
+
+def main() -> int:
+    """Roda todas as regiões; falha só se nenhuma der certo (as que falharem ficam com a versão anterior do site)."""
+    ok = 0
+    for key in REGIONS:
+        use_region(key)
+        log_lines.clear()
+        log(f"===== {key.upper()} =====")
+        try:
+            if main_region() == 0:
+                ok += 1
+            else:
+                keep_previous(key)
+        except Exception as e:
+            log(f"ERRO região {key}: {type(e).__name__}: {str(e)[:200]}")
+            keep_previous(key)
+    return 0 if ok else 1
+
+
+def keep_previous(key: str) -> None:
+    """Copia do site publicado os arquivos da região que falhou, para ela não sumir do novo site."""
+    base = f"{SITE}/data/{SUB + '/' if SUB else ''}"
+    try:
+        ix = session.get(base + "index.json", timeout=60)
+        ix.raise_for_status()
+        (OUT / "days").mkdir(parents=True, exist_ok=True)
+        (OUT / "index.json").write_text(ix.text)
+        for e in ix.json().get("days", []):
+            r = session.get(f"{base}days/{e['date']}.json", timeout=60)
+            if r.ok:
+                (OUT / "days" / f"{e['date']}.json").write_text(r.text)
+        r = session.get(base + "wx.json", timeout=60)
+        if r.ok:
+            (OUT / "wx.json").write_text(r.text)
+        log(f"{key.upper()}: mantida a versão anterior publicada")
+    except Exception as e:
+        log(f"{key.upper()}: sem versão anterior ({str(e)[:100]})")
 
 
 if __name__ == "__main__":

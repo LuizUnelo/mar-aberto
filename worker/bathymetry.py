@@ -11,7 +11,8 @@ import zlib
 
 import numpy as np
 
-from collect import LAT0, LAT1, LON0, LON1, OUT, b64gz, get_text, log
+import collect as C
+from collect import b64gz, get_text, log
 
 SERVERS = ["https://coastwatch.pfeg.noaa.gov/erddap/griddap", "https://upwell.pfeg.noaa.gov/erddap/griddap"]
 DATASETS = ["GEBCO_2025", "GEBCO_2024", "GEBCO_2023", "GEBCO_2022", "GEBCO_2021", "GEBCO_2020"]
@@ -22,7 +23,7 @@ def fetch():
     errs = []
     for ds in DATASETS:
         for base in SERVERS:
-            url = f"{base}/{ds}.csv0?elevation[({LAT0}):{STRIDE}:({LAT1})][({LON0}):{STRIDE}:({LON1})]"
+            url = f"{base}/{ds}.csv0?elevation[({C.LAT0}):{STRIDE}:({C.LAT1})][({C.LON0}):{STRIDE}:({C.LON1})]"
             try:
                 return ds, get_text(url, tries=2, timeout=300)
             except Exception as e:
@@ -53,10 +54,15 @@ def main() -> int:
         "maxDepth": int(np.nanmax(depth)), "n": int(q.size), "hash": zlib.crc32(raw),
         "b64": b64gz(q),
     }
-    (OUT / "depth.json").write_text(json.dumps(out, separators=(",", ":")))
+    C.OUT.mkdir(parents=True, exist_ok=True)
+    (C.OUT / "depth.json").write_text(json.dumps(out, separators=(",", ":")))
     log(f"Batimetria {ds}: grade {q.shape}, até {out['maxDepth']} m")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # uma região (python bathymetry.py rj) ou todas
+    keys = sys.argv[1:] or list(C.REGIONS)
+    for k in keys:
+        C.use_region(k)
+        main()

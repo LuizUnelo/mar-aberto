@@ -7,6 +7,7 @@ import { rankSpots } from '@/lib/marlin';
 import MarlinIcon from './MarlinIcon';
 import MarlinPanel from './MarlinPanel';
 import { localDate, SOURCES } from '@/lib/data/live';
+import { initialRegion, REGION_KEY, REGIONS, type RegionId } from '@/lib/regions';
 import { LAYERS, layer, type LayerId } from '@/lib/layers';
 import { cssGradient } from '@/lib/palettes';
 import { dayLabel, hourLabel, num } from '@/lib/format';
@@ -56,7 +57,21 @@ const timeLabel = (iso: string) =>
   new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date(iso)).replace(',', ' às');
 
 export default function App() {
-  const { data, error, retry, busy, index, days, day, chooseDay, refresh } = useData();
+  const [regionId, setRegionId] = useState<RegionId>('es');
+  useEffect(() => setRegionId(initialRegion()), []);
+  const { data, error, retry, busy, index, days, day, chooseDay, refresh } = useData(regionId);
+  const switchRegion = (r: RegionId) => {
+    if (r === regionId) return;
+    setRegionId(r);
+    setPicked(null);
+    setPanel((p) => (p === 'marlin' ? p : null));
+    try {
+      localStorage.setItem(REGION_KEY, r);
+      const u = new URL(window.location.href);
+      u.searchParams.set('r', r);
+      window.history.replaceState(null, '', u);
+    } catch {}
+  };
   const [refreshing, setRefreshing] = useState(false);
   const [clean, setClean] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false); // no celular a legenda começa recolhida // mapa livre: esconde barras, legenda e botões
@@ -141,9 +156,16 @@ export default function App() {
         <div>
           <h1 className="mb-2 text-xl">Não foi possível carregar os dados do mar</h1>
           <p className="mb-4 text-text-muted">{error}</p>
-          <Button variant="primary" onClick={retry}>
-            Tentar de novo
-          </Button>
+          <div className="flex justify-center gap-2">
+            <Button variant="primary" onClick={retry}>
+              Tentar de novo
+            </Button>
+            {regionId !== 'es' && (
+              <Button variant="secondary" onClick={() => switchRegion('es')}>
+                Voltar para o ES
+              </Button>
+            )}
+          </div>
         </div>
       </main>
     );
@@ -159,6 +181,7 @@ export default function App() {
       {data && renderer ? (
         renderer === 'gl' ? (
         <MapView
+          key={data.region.id}
           onFail={() => setRenderer('2d')}
           spots={spots}
           data={data}
@@ -174,6 +197,7 @@ export default function App() {
         />
         ) : (
         <MapView2D
+          key={data.region.id}
           spots={spots}
           data={data}
           state={state}
@@ -200,9 +224,21 @@ export default function App() {
 
       {/* topo */}
       <div className={`pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-nowrap items-center gap-2 md:flex-wrap ${clean ? 'hidden' : ''}`}>
-        <span className="glass pointer-events-auto hidden h-10 items-center gap-1.5 rounded-pill border border-border px-3.5 text-sm font-semibold md:flex">
-          <MapPin size={16} aria-hidden /> Espírito Santo
-        </span>
+        <div role="radiogroup" aria-label="Litoral" className="glass pointer-events-auto flex h-9 shrink-0 items-center rounded-pill border border-border p-0.5 md:h-10">
+          {(['es', 'rj'] as RegionId[]).map((r) => (
+            <button
+              key={r}
+              type="button"
+              role="radio"
+              aria-checked={regionId === r}
+              title={REGIONS[r].name}
+              onClick={() => switchRegion(r)}
+              className={`h-full rounded-pill px-2.5 text-[13px] font-bold md:px-3.5 md:text-sm ${regionId === r ? 'bg-accent text-on-accent' : 'text-text-muted'}`}
+            >
+              {REGIONS[r].short}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={() => {

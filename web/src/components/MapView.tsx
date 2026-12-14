@@ -33,10 +33,10 @@ export default function MapView({ data, state, waypoints, picked, gps, flyTo, on
         sources: {},
         layers: [{ id: 'bg', type: 'background', paint: { 'background-color': cssVar('--color-map-base') } }],
       },
-      bounds: [[-41.25, -21.9], [-36, -17.9]],
+      bounds: [[data.region.box.west, data.region.box.south], [data.region.box.east, data.region.box.north]],
       fitBoundsOptions: { padding: 16 },
       maxZoom: 12,
-      maxBounds: [[-42.5, -23], [-35, -17]],
+      maxBounds: data.region.maxBounds,
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
@@ -87,7 +87,7 @@ export default function MapView({ data, state, waypoints, picked, gps, flyTo, on
       const depthGrid = (data.depth.nlat > 200 ? data.depth : upsample(data.depth, 2));
       const depthSets = contours(depthGrid, [50, 100, 200, 500, 1000, 2000, 3000]);
       (map.getSource('depth') as GeoJSONSource).setData(linesToGeoJSON(depthSets));
-      depthMarkers.current = depthLabels(depthSets).map((l) => {
+      depthMarkers.current = depthLabels(depthSets, data.region.box).map((l) => {
         const node = document.createElement('div');
         node.className = 'depth-label';
         node.textContent = l.text;

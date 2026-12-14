@@ -33,7 +33,6 @@ export type MapProps = {
 export const spotLabel = (s: Spot) => `${s.species === 'azul' ? 'A' : 'B'}${s.rank}`;
 
 export const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
-export const DATA_BOX = { west: -41.25, east: -36, south: -21.9, north: -17.9 };
 
 /** Campo escalar de uma camada na hora escolhida. */
 export function scalarField(d: Loaded, id: LayerId, hour: number): { grid: Grid; smooth: number } {
@@ -78,9 +77,13 @@ export function hasWebGL(): boolean {
  * Onde escrever "200 m", "1.000 m"... : um rótulo por nível em cada faixa de latitude,
  * no trecho mais perto da costa (a quebra da plataforma), sem encostar em outro rótulo.
  */
-export function depthLabels(sets: { level: number; lines: [number, number][][] }[]): { lon: number; lat: number; text: string }[] {
+export function depthLabels(
+  sets: { level: number; lines: [number, number][][] }[],
+  box: { west: number; east: number; south: number; north: number },
+): { lon: number; lat: number; text: string }[] {
   const out: { lon: number; lat: number; text: string }[] = [];
-  const bands = [-18.3, -19.0, -19.7, -20.4, -21.1, -21.6];
+  const bands: number[] = [];
+  for (let b = box.north - 0.4; b > box.south + 0.25; b -= 0.7) bands.push(b);
   for (const { level, lines } of sets) {
     if (![200, 1000, 2000].includes(level)) continue;
     for (const target of bands) {
@@ -89,7 +92,7 @@ export function depthLabels(sets: { level: number; lines: [number, number][][] }
         const lat = (seg[0][1] + seg[1][1]) / 2;
         if (Math.abs(lat - target) > 0.12) continue;
         const lon = (seg[0][0] + seg[1][0]) / 2;
-        if (lon < DATA_BOX.west + 0.15 || lon > DATA_BOX.east - 0.15) continue;
+        if (lon < box.west + 0.15 || lon > box.east - 0.15) continue;
         if (!best || lon < best.lon) best = { lon, lat };
       }
       if (!best) continue;
