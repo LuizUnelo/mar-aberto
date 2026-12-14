@@ -74,7 +74,7 @@ export default function MapView2D({ data, state, waypoints, picked, gps, flyTo, 
     return fieldCanvas(grid, { palette: def.palette, min, max, log: def.log }, smooth);
   }, [data, state.a, state.b, state.hour, state.ranges]);
 
-  const depthLines = useMemo(() => contours(upsample(data.depth, 2), [50, 200, 1000, 2000, 3000]), [data]);
+  const depthLines = useMemo(() => contours((data.depth.nlat > 200 ? data.depth : upsample(data.depth, 2)), [50, 100, 200, 500, 1000, 2000, 3000]), [data]);
   const depthTags = useMemo(() => depthLabels(depthLines), [depthLines]);
   const isotherms = useMemo(() => (state.isotherms ? contours(data.sst, Array.from({ length: 40 }, (_, i) => 22 + i * 0.5)) : []), [data, state.isotherms]);
   const isobars = useMemo(

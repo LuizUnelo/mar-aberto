@@ -84,8 +84,8 @@ export default function MapView({ data, state, waypoints, picked, gps, flyTo, on
       map.addLayer({ id: 'gps', type: 'circle', source: 'gps', paint: { 'circle-radius': 7, 'circle-color': cssVar('--color-gps'), 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } });
 
       (map.getSource('land') as GeoJSONSource).setData(data.land);
-      const depthGrid = upsample(data.depth, 2);
-      const depthSets = contours(depthGrid, [50, 200, 1000, 2000, 3000]);
+      const depthGrid = (data.depth.nlat > 200 ? data.depth : upsample(data.depth, 2));
+      const depthSets = contours(depthGrid, [50, 100, 200, 500, 1000, 2000, 3000]);
       (map.getSource('depth') as GeoJSONSource).setData(linesToGeoJSON(depthSets));
       depthMarkers.current = depthLabels(depthSets).map((l) => {
         const node = document.createElement('div');

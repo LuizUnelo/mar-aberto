@@ -164,6 +164,6 @@ export const SOURCES: Source[] = [
   { name: 'Clorofila, correntes, temperatura prevista', url: 'https://marine.copernicus.eu', credit: 'Gerado com informações do Copernicus Marine Service da UE' },
   { name: 'Vento e pressão', url: 'https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast', credit: 'NOAA GFS, via PacIOOS ERDDAP' },
   { name: 'Ondas', url: 'https://polar.ncep.noaa.gov/waves/', credit: 'NOAA WaveWatch III, via PacIOOS ERDDAP' },
-  { name: 'Profundidade', url: 'https://www.ncei.noaa.gov/products/etopo-global-relief-model', credit: 'NOAA ETOPO1' },
+  { name: 'Profundidade', url: 'https://www.gebco.net/', credit: 'GEBCO Compilation Group, GEBCO Grid (via NOAA ERDDAP)' },
   { name: 'Linha de costa', url: 'https://github.com/simonepri/geo-maps', credit: 'geo-maps earth-lands (dados OpenStreetMap, ODbL)' },
 ];

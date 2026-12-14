@@ -1,0 +1,28 @@
+name: Batimetria (rodar uma vez)
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  depth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy requests
+      - name: Baixar GEBCO e gerar depth.json
+        working-directory: worker
+        run: python bathymetry.py
+      - name: Gravar no repositório
+        run: |
+          git config user.name "mar-aberto robô"
+          git config user.email "actions@users.noreply.github.com"
+          git add web/public/data/depth.json
+          git commit -m "Batimetria GEBCO" || echo "sem mudança"
+          git push
