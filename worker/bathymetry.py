@@ -62,7 +62,14 @@ def main() -> int:
 
 if __name__ == "__main__":
     # uma região (python bathymetry.py rj) ou todas
-    keys = sys.argv[1:] or list(C.REGIONS)
+    # sem argumento: só as regiões que ainda não têm depth.json
+    keys = sys.argv[1:] or [k for k in C.REGIONS if (C.use_region(k) or not (C.OUT / "depth.json").exists())]
+    falhas = 0
     for k in keys:
         C.use_region(k)
-        main()
+        try:
+            main()
+        except Exception as e:
+            falhas += 1
+            log(f"ERRO batimetria {k}: {str(e)[:300]}")
+    sys.exit(1 if falhas else 0)
