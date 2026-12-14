@@ -46,7 +46,7 @@ export function MapButton({
       aria-label={label}
       title={label}
       aria-pressed={active}
-      className={`glass grid size-12 place-items-center rounded-pill border border-border shadow-card ${active ? 'text-accent' : 'text-text'}`}
+      className={`glass grid size-10 place-items-center md:size-12 [&_svg]:size-5 md:[&_svg]:size-[22px] rounded-pill border border-border shadow-card ${active ? 'text-accent' : 'text-text'}`}
       {...rest}
     >
       {children}
