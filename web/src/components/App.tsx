@@ -260,7 +260,7 @@ export default function App() {
           {!def.forecast && (
             <div className="mt-1.5 text-text-muted">
               {state.a === 'sst' ? data.sources.sst : state.a === 'chl' ? data.sources.chl : data.sources.cur}
-              {localDate(dataDate) !== data.day && <span className="text-warning"> · o mais recente que há para {dayChip(data.day)}</span>}
+              {(state.a === 'sst' ? data.sources.sst : state.a === 'chl' ? data.sources.chl : data.sources.cur) !== 'sem dado' && localDate(dataDate) !== data.day && <span className="text-warning"> · o mais recente que há para {dayChip(data.day)}</span>}
             </div>
           )}
           {index && (
@@ -342,6 +342,16 @@ export default function App() {
                 </span>
               </button>
             ))}
+          </div>
+        </div>
+      )}
+
+      {data && ((state.a === 'chl' && data.sources.chl === 'sem dado') || (state.a === 'cur' && data.sources.cur === 'sem dado')) && (
+        <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center p-6">
+          <div className="glass max-w-sm rounded-md border border-border p-4 text-center text-sm">
+            <strong className="mb-1 block text-base">{state.a === 'chl' ? 'Clorofila' : 'Correntes'} ainda sem dados</strong>
+            Esta camada vem do Copernicus Marine e entra assim que a conta for ligada ao robô de atualização. Temperatura, vento, ondas e pressão já estão
+            atualizados.
           </div>
         </div>
       )}
