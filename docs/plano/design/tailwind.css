@@ -1,0 +1,63 @@
+/* Tailwind v4: importe depois de tokens.css. Use bg-surface, text-muted etc.; nunca hex direto. */
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme inline {
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-surface-raised: var(--color-surface-raised);
+  --color-border: var(--color-border);
+  --color-border-input: var(--color-border-input);
+  --color-text: var(--color-text);
+  --color-text-muted: var(--color-text-muted);
+  --color-accent: var(--color-accent);
+  --color-on-accent: var(--color-on-accent);
+  --color-focus: var(--color-focus);
+  --color-danger: var(--color-danger);
+  --color-success: var(--color-success);
+  --color-warning: var(--color-warning);
+  --color-map-base: var(--color-map-base);
+  --color-gps: var(--color-gps);
+  --color-waypoint: var(--color-waypoint);
+  --color-on-waypoint: var(--color-on-waypoint);
+  --color-scrim: var(--color-scrim);
+  --color-land: var(--color-land);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --text-xs: var(--text-xs);
+  --text-xs--line-height: var(--text-xs--line-height);
+  --text-xs--font-weight: var(--text-xs--font-weight);
+  --text-sm: var(--text-sm);
+  --text-sm--line-height: var(--text-sm--line-height);
+  --text-sm--font-weight: var(--text-sm--font-weight);
+  --text-base: var(--text-base);
+  --text-base--line-height: var(--text-base--line-height);
+  --text-base--font-weight: var(--text-base--font-weight);
+  --text-lg: var(--text-lg);
+  --text-lg--line-height: var(--text-lg--line-height);
+  --text-lg--font-weight: var(--text-lg--font-weight);
+  --text-xl: var(--text-xl);
+  --text-xl--line-height: var(--text-xl--line-height);
+  --text-xl--font-weight: var(--text-xl--font-weight);
+  --text-readout: var(--text-readout);
+  --text-readout--line-height: var(--text-readout--line-height);
+  --text-readout--font-weight: var(--text-readout--font-weight);
+  --text-display: var(--text-display);
+  --text-display--line-height: var(--text-display--line-height);
+  --text-display--font-weight: var(--text-display--font-weight);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-sheet: var(--radius-sheet);
+  --radius-pill: var(--radius-pill);
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+  --spacing: 4px;
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+}
+
+@utility touch { min-height: var(--size-touch); min-width: var(--size-touch); }
+@utility tabular { font-variant-numeric: tabular-nums; }
+@utility glass { background: color-mix(in srgb, var(--color-surface) calc(var(--opacity-panel-over-map) * 100%), transparent); backdrop-filter: blur(12px); }

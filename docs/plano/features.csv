@@ -1,0 +1,55 @@
+feature,area,priority,original,clone,notes
+Cadastro e login (e-mail ou Google),conta,should,yes,no,opcional; depende do Supabase
+Mapa e previsão abertos sem cadastro,acesso,must,no,yes,site público
+Waypoints salvos no aparelho sem login,waypoints,must,no,yes,localStorage; sobe para a conta quando o login existir
+Escolher região (ES / RJ / BA),regiões,must,yes,partial,só ES tem dados; RJ e BA esperam o worker
+Mapa base com batimetria e linhas de profundidade,mapa,must,yes,yes,ETOPO1 (não GEBCO); isóbatas 50/200/1000/2000/3000 m
+Camada de temperatura da superfície (TSM),camadas,must,yes,yes,retrato de 30/11; atualização automática depende do worker
+Camada de clorofila / cor da água,camadas,must,yes,yes,"Copernicus sem nuvem, malha de 0,125°"
+Camada de correntes com setas,camadas,must,yes,yes,"retrato de 02/12 12h; malha 0,2°"
+Sobrepor duas camadas no mesmo mapa,camadas,must,yes,yes,ex: TSM + correntes
+Ajustar faixa e escala de cores da camada,camadas,must,yes,yes,com histograma; fora da faixa fica apagado
+Escolher a data da imagem (dias anteriores),camadas,must,yes,no,retrato tem um dia por camada; precisa do worker
+Tocar no mapa e ver TSM / clorofila / profundidade / corrente do ponto,mapa,must,yes,yes,também vento e ondas da hora escolhida
+Mostrar minha posição GPS no mapa,mapa,must,yes,yes,não funciona dentro da prévia publicada (bloqueio do navegador)
+Criar waypoint tocando no mapa,waypoints,must,yes,yes,
+Criar waypoint digitando coordenadas,waypoints,must,yes,yes,"aceita graus decimais, graus e minutos, graus minutos e segundos"
+Lista de waypoints com editar e apagar,waypoints,must,yes,yes,"renomear, apagar com desfazer, busca"
+Waypoint guarda as condições da água do dia,waypoints,must,yes,yes,
+Assinatura com teste grátis,planos,must,yes,skip,"projeto público e gratuito, sem pagamento (decisão do Luiz, 02/12)"
+Histórico de condições do waypoint (gráfico por dias),waypoints,should,yes,no,depende do worker diário
+Marcar quebras de temperatura no mapa,análise,should,yes,no,algoritmo próprio
+Marcar borda de cor da água,análise,should,yes,no,algoritmo próprio
+Camada de altura da superfície do mar / vórtices,camadas,should,yes,no,
+Salvar combinação de camadas (mapas salvos),mapa,should,yes,no,
+Baixar região para usar sem sinal,offline,should,yes,no,limite de armazenamento do navegador
+Exportar e importar GPX para o plotter,waypoints,should,yes,partial,importar sim; exportar copia o GPX (download será arquivo no site final)
+Instalar o site na tela do celular,plataforma,should,no,no,PWA entra com o site hospedado
+Unidades °C / nós / formato de coordenadas,configurações,should,yes,partial,"fixo em °C, nós e graus-minutos; sem tela de configuração"
+Previsão de vento (velocidade e direção a 10 m) por hora,clima,must,yes,yes,"3 dias, de 3 em 3 h"
+Previsão de ondas (altura / período / direção),clima,must,yes,yes,"3 dias, de 3 em 3 h"
+Pressão atmosférica ao nível do mar com isóbaras,clima,must,yes,yes,isóbaras a cada 1 hPa; sem rótulo numérico no mapa
+Linha do tempo por hora para vento / onda / pressão,clima,must,yes,yes,"original tem ""hourly weather scrubbing"""
+Previsão no ponto e no waypoint (tabela por hora),clima,must,no,yes,diferencial: ver a janela de saída no waypoint
+Ondulação separada do mar de vento,clima,should,no,no,WW3 já traz swell e wind sea
+Rajadas,clima,should,yes,no,GFS completo (NOMADS); não está no ERDDAP testado
+Aviso de frente fria / pressão caindo,alertas,could,no,no,queda de pressão + giro do vento para S
+Alerta de nova imagem de satélite,alertas,could,yes,no,
+Alerta quando a água do waypoint muda,alertas,could,yes,no,
+Animação das passagens recentes do satélite,camadas,could,yes,no,
+Temperatura em profundidade (50 m),camadas,could,yes,no,modelo
+Salinidade / oxigênio / camada de mistura,camadas,could,yes,no,modelo
+Área produtiva (vários sinais juntos),análise,could,yes,no,
+Radar de chuva,clima,could,yes,no,NOAA não cobre o Brasil; ver CPTEC/REDEMET
+Tábua de marés e boias,clima,could,yes,no,
+Compartilhar waypoints com a tripulação,equipe,could,yes,no,
+Medir distância e rumo entre dois pontos,mapa,could,no,partial,distância e rumo da posição GPS até o ponto/waypoint
+Gravar trajeto (rota / velocidade / profundidade),viagem,could,yes,no,GPS em segundo plano não é confiável no navegador
+Registrar peixe / mordida durante a viagem,viagem,could,yes,no,
+Resumo da viagem e imagem para compartilhar,viagem,could,yes,no,
+Compartilhar posição por link,viagem,could,yes,no,
+Registro por Siri e tela de bloqueio,viagem,could,yes,skip,só existe em app nativo de iPhone
+Rastreio de embarcações AIS,tráfego,could,yes,skip,feed pago e licenciado; fora do MVP
+Pontos de pesca pré-carregados do Salty,conteúdo,could,yes,skip,conteúdo deles; montar lista própria do ES/RJ/BA
+Cobertura das outras 31 regiões,regiões,could,yes,skip,fora do escopo escolhido
+Algoritmos e textos do Salty,conteúdo,could,yes,skip,reescrever do zero

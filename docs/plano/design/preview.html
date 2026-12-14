@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sistema de design — prévia</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--font-sans);background:#05080b;color:var(--color-text);display:flex;gap:24px;padding:24px;flex-wrap:wrap}
+  .phone{width:390px;height:844px;border-radius:40px;overflow:hidden;position:relative;background:var(--color-map-base);box-shadow:0 0 0 10px #1d242b}
+  [data-theme]{color:var(--color-text)}
+  .tag{position:absolute;top:-30px;left:0;color:#9fb0bf;font-size:13px}
+  .wrap{position:relative;margin-top:30px}
+  /* mapa falso: TSM com uma quebra */
+  .map{position:absolute;inset:0;
+    background:
+      radial-gradient(ellipse 60% 35% at 70% 30%, #e1dd37 0 30%, #a4fc3c 45%, transparent 70%),
+      radial-gradient(ellipse 50% 40% at 30% 70%, #f05b12 0 20%, #fea431 40%, transparent 70%),
+      linear-gradient(115deg,#3e9bfe 0%,#19d5cd 30%,#46f884 48%,#e1dd37 52%,#fea431 75%,#f05b12 100%)}
+  .land{position:absolute;left:-40px;top:0;width:120px;height:100%;background:var(--color-map-base);border-right:2px solid #ffffff33;border-radius:0 60% 40% 0}
+  .glass{background:color-mix(in srgb,var(--color-surface) calc(var(--opacity-panel-over-map)*100%),transparent);backdrop-filter:blur(12px)}
+  .top{position:absolute;top:48px;left:12px;right:12px;display:flex;gap:8px;align-items:center}
+  .pill{height:40px;padding:0 14px;border-radius:var(--radius-pill);display:flex;align-items:center;gap:6px;font-size:var(--text-sm);font-weight:600;color:var(--color-text)}
+  .mapbtns{position:absolute;right:12px;top:110px;display:flex;flex-direction:column;gap:10px}
+  .mbtn{width:48px;height:48px;border-radius:999px;display:grid;place-items:center;color:var(--color-text);border:1px solid var(--color-border)}
+  .mbtn.on{color:var(--color-accent)}
+  .legend{position:absolute;left:12px;top:110px;width:200px;padding:10px 12px;border-radius:var(--radius-md);font-size:var(--text-xs);font-variant-numeric:tabular-nums}
+  .bar{height:10px;border-radius:5px;background:var(--palette-turbo);margin:6px 0 4px;position:relative}
+  .bar::before,.bar::after{content:"";position:absolute;top:-3px;width:3px;height:16px;background:var(--color-text);border-radius:2px}
+  .bar::before{left:22%}.bar::after{left:78%}
+  .row{display:flex;justify-content:space-between;color:var(--color-text-muted)}
+  .wp{position:absolute;left:230px;top:300px;width:28px;height:28px;background:var(--color-waypoint);border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:grid;place-items:center;box-shadow:0 2px 6px #0008}
+  .wp span{transform:rotate(45deg);color:var(--color-on-waypoint);font-weight:800;font-size:12px}
+  .gps{position:absolute;left:170px;top:410px;width:16px;height:16px;border-radius:50%;background:var(--color-gps);border:3px solid #fff;box-shadow:0 0 0 18px color-mix(in srgb,var(--color-gps) 15%,transparent)}
+  .dates{position:absolute;left:0;right:0;bottom:372px;display:flex;gap:8px;padding:0 12px;overflow:hidden}
+  .date{flex:none;height:40px;padding:0 14px;border-radius:999px;display:flex;align-items:center;font-size:var(--text-sm);color:var(--color-text);border:1px solid var(--color-border)}
+  .date.sel{background:var(--color-accent);color:var(--color-on-accent);border-color:transparent;font-weight:700}
+  .date.off{color:var(--color-text-muted);text-decoration:line-through}
+  .sheet{position:absolute;left:0;right:0;bottom:0;height:360px;background:var(--color-surface);border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;box-shadow:var(--shadow-pop);padding:10px 16px 16px}
+  .grip{width:36px;height:4px;border-radius:2px;background:var(--color-border);margin:0 auto 12px}
+  .coord{font-size:var(--text-sm);color:var(--color-text-muted);font-variant-numeric:tabular-nums}
+  .reads{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 16px}
+  .read{background:var(--color-surface-raised);border-radius:var(--radius-md);padding:10px 12px}
+  .lbl{font-size:var(--text-xs);font-weight:500;color:var(--color-text-muted)}
+  .val{font-size:var(--text-readout);line-height:var(--text-readout--line-height);font-weight:700;font-variant-numeric:tabular-nums}
+  .val small{font-size:var(--text-base);font-weight:600;color:var(--color-text-muted);margin-left:2px}
+  .src{font-size:var(--text-xs);color:var(--color-text-muted)}
+  .btn{height:48px;border-radius:var(--radius-md);font:600 var(--text-base)/1 var(--font-sans);border:0;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+  .btn.p{background:var(--color-accent);color:var(--color-on-accent);width:100%}
+  .btn.s{background:var(--color-surface-raised);color:var(--color-text);border:1px solid var(--color-border)}
+  .btn.d{background:transparent;color:var(--color-danger)}
+  .btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+  /* painel 2: componentes soltos */
+  .board{width:390px;background:var(--color-bg);border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:18px}
+  h3{margin:0;font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.08em;color:var(--color-text-muted)}
+  .field label{display:block;font-size:var(--text-sm);font-weight:600;margin-bottom:6px}
+  .input{height:48px;width:100%;border-radius:var(--radius-md);border:1px solid var(--color-border-input);background:var(--color-bg);color:var(--color-text);padding:0 12px;font:var(--text-base) var(--font-sans);font-variant-numeric:tabular-nums}
+  .input.err{border-color:var(--color-danger)}
+  .help{font-size:var(--text-xs);margin-top:6px;color:var(--color-text-muted)}.help.e{color:var(--color-danger)}
+  .item{min-height:56px;display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--color-border)}
+  .ico{width:32px;height:32px;border-radius:50%;background:var(--color-waypoint);color:var(--color-on-waypoint);display:grid;place-items:center;font-weight:800;font-size:13px}
+  .t{font-weight:600}.st{font-size:var(--text-sm);color:var(--color-text-muted);font-variant-numeric:tabular-nums}
+  .lay{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--radius-md);background:var(--color-surface);border:1px solid var(--color-border)}
+  .lay.on{border-color:var(--color-accent)}
+  .sw{width:44px;height:14px;border-radius:4px}
+  .lock{margin-left:auto;font-size:var(--text-xs);font-weight:700;color:var(--color-warning)}
+  .range{position:relative;height:48px}
+  .hist{position:absolute;left:0;right:0;bottom:22px;height:26px;display:flex;align-items:flex-end;gap:2px;opacity:.5}
+  .hist i{flex:1;background:var(--color-text-muted);border-radius:1px}
+  .track{position:absolute;left:0;right:0;bottom:14px;height:6px;border-radius:3px;background:var(--palette-turbo)}
+  .knob{position:absolute;bottom:3px;width:28px;height:28px;border-radius:50%;background:var(--color-text);border:3px solid var(--color-bg);box-shadow:var(--shadow-card)}
+  .toast{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--radius-md);background:var(--color-surface-raised);box-shadow:var(--shadow-pop);font-size:var(--text-sm)}
+  .toast b{margin-left:auto;color:var(--color-accent)}
+  .badge{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;font-size:var(--text-xs);font-weight:700;background:color-mix(in srgb,var(--color-warning) 18%,var(--color-surface));color:var(--color-warning)}
+  .plan{border:2px solid var(--color-accent);border-radius:var(--radius-lg);padding:14px;background:var(--color-surface)}
+  .price{font-size:var(--text-xl);font-weight:700}.price small{font-size:var(--text-sm);color:var(--color-text-muted);font-weight:500}
+</style>
+</head>
+<body>
+<!-- Telefone: tema noite -->
+<div class="wrap" data-theme="noite"><div class="tag">S03 + S06 · tema noite</div>
+<div class="phone">
+  <div class="map"></div><div class="land"></div>
+  <div class="top"><div class="pill glass">ES · Vitória ▾</div><div class="pill glass">TSM + Correntes</div></div>
+  <div class="legend glass"><div class="row"><span style="color:var(--color-text);font-weight:600">TSM · °C</span><span>ajustada</span></div>
+    <div class="bar"></div><div class="row"><span>22,0</span><span>24,5 – 27,5</span><span>29,0</span></div></div>
+  <div class="mapbtns"><div class="mbtn glass on" aria-label="Camadas">◧</div><div class="mbtn glass" aria-label="Centralizar na minha posição">◎</div><div class="mbtn glass" aria-label="Tema sol">☀</div></div>
+  <div class="wp"><span>1</span></div><div class="gps"></div>
+  <div class="dates"><div class="date off glass">26 nov</div><div class="date glass">27 nov</div><div class="date glass">28 nov · 40% nuvem</div><div class="date glass">1 dez</div><div class="date sel">Hoje 09h</div></div>
+  <div class="sheet"><div class="grip"></div>
+    <div class="t">Ponto tocado</div><div class="coord">20°18,42′ S · 39°41,07′ O · 38 mn a 102° de você</div>
+    <div class="reads">
+      <div class="read"><div class="lbl">Temperatura</div><div class="val">26,4<small>°C</small></div><div class="src">TSM · hoje 09h</div></div>
+      <div class="read"><div class="lbl">Clorofila</div><div class="val">0,18<small>mg/m³</small></div><div class="src">ontem · água azul</div></div>
+      <div class="read"><div class="lbl">Corrente</div><div class="val">1,3<small>nós</small></div><div class="src">para 205° (SSO)</div></div>
+      <div class="read"><div class="lbl">Profundidade</div><div class="val">1.240<small>m</small></div><div class="src">GEBCO</div></div>
+    </div>
+    <button class="btn p">Salvar como waypoint</button>
+  </div>
+</div></div>
+
+<!-- Telefone: tema sol -->
+<div class="wrap" data-theme="sol"><div class="tag">S03 + S06 · tema sol</div>
+<div class="phone">
+  <div class="map"></div><div class="land"></div>
+  <div class="top"><div class="pill glass">ES · Vitória ▾</div><div class="pill glass">TSM + Correntes</div></div>
+  <div class="legend glass"><div class="row"><span style="color:var(--color-text);font-weight:600">TSM · °C</span><span>ajustada</span></div>
+    <div class="bar"></div><div class="row"><span>22,0</span><span>24,5 – 27,5</span><span>29,0</span></div></div>
+  <div class="mapbtns"><div class="mbtn glass on">◧</div><div class="mbtn glass">◎</div><div class="mbtn glass">☾</div></div>
+  <div class="wp"><span>1</span></div><div class="gps"></div>
+  <div class="dates"><div class="date off glass">26 nov</div><div class="date glass">27 nov</div><div class="date glass">28 nov · 40% nuvem</div><div class="date glass">1 dez</div><div class="date sel">Hoje 09h</div></div>
+  <div class="sheet"><div class="grip"></div>
+    <div class="t">Ponto tocado</div><div class="coord">20°18,42′ S · 39°41,07′ O · 38 mn a 102° de você</div>
+    <div class="reads">
+      <div class="read"><div class="lbl">Temperatura</div><div class="val">26,4<small>°C</small></div><div class="src">TSM · hoje 09h</div></div>
+      <div class="read"><div class="lbl">Clorofila</div><div class="val">0,18<small>mg/m³</small></div><div class="src">ontem · água azul</div></div>
+      <div class="read"><div class="lbl">Corrente</div><div class="val">1,3<small>nós</small></div><div class="src">para 205° (SSO)</div></div>
+      <div class="read"><div class="lbl">Profundidade</div><div class="val">1.240<small>m</small></div><div class="src">GEBCO</div></div>
+    </div>
+    <button class="btn p">Salvar como waypoint</button>
+  </div>
+</div></div>
+
+<!-- Componentes soltos -->
+<div class="wrap" data-theme="noite"><div class="tag">Componentes · tema noite</div>
+<div class="board">
+  <h3>Botões</h3>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn s">Cancelar</button><button class="btn s" style="outline:2px solid var(--color-focus);outline-offset:2px">Com foco</button><button class="btn d">Apagar</button></div>
+  <h3>Camadas</h3>
+  <div class="lay on"><div class="sw" style="background:var(--palette-turbo)"></div><div><div class="t">Temperatura da superfície</div><div class="st">°C · NASA / NOAA</div></div></div>
+  <div class="lay"><div class="sw" style="background:var(--palette-algae)"></div><div><div class="t">Clorofila</div><div class="st">mg/m³ · NOAA VIIRS</div></div></div>
+  <div class="lay"><div class="sw" style="background:var(--palette-balance)"></div><div><div class="t">Altura do mar</div><div class="st">m · Copernicus</div></div><div class="lock">🔒 Pro</div></div>
+  <h3>Faixa de temperatura</h3>
+  <div class="range"><div class="hist"><i style="height:20%"></i><i style="height:35%"></i><i style="height:60%"></i><i style="height:90%"></i><i style="height:100%"></i><i style="height:70%"></i><i style="height:80%"></i><i style="height:55%"></i><i style="height:30%"></i><i style="height:15%"></i><i style="height:8%"></i></div><div class="track"></div><div class="knob" style="left:22%"></div><div class="knob" style="left:72%"></div></div>
+  <h3>Coordenada</h3>
+  <div class="field"><label for="lat">Latitude</label><input id="lat" class="input" value="20°18,42′ S"><div class="help">= −20,30700</div></div>
+  <div class="field"><label for="lon">Longitude</label><input id="lon" class="input err" value="39°71′ O"><div class="help e">Minutos vão de 0 a 59,99.</div></div>
+  <h3>Waypoints</h3>
+  <div class="item"><div class="ico">1</div><div><div class="t">Quebra norte (exemplo)</div><div class="st">20°18,42′ S 39°41,07′ O · 38 mn · 102°</div></div></div>
+  <div class="item"><div class="ico">2</div><div><div class="t">Borda de cor (exemplo)</div><div class="st">20°31,90′ S 38°55,12′ O · 76 mn · 118°</div></div></div>
+  <h3>Avisos</h3>
+  <div><span class="badge">● Sem sinal · dado de 28/11</span></div>
+  <div class="toast">Waypoint apagado <b>Desfazer</b></div>
+  <h3>Plano</h3>
+  <div class="plan"><div class="t">Pro</div><div class="price">R$ —<small> /mês</small></div><div class="st" style="margin:6px 0 12px">Preço definido no /replica-launch</div><button class="btn p">Testar 7 dias grátis</button></div>
+</div></div>
+</body>
+</html>

@@ -1,0 +1,10 @@
+node_modules
+.next/
+out/
+out-preview/
+*.tsbuildinfo
+__pycache__/
+.env
+web/public/data/index.json
+web/public/data/wx.json
+web/public/data/days/

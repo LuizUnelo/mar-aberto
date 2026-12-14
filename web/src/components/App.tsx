@@ -1,0 +1,494 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { Crosshair, Layers, MapPin, Moon, Sun, Info, RefreshCw } from 'lucide-react';
+import { rankSpots } from '@/lib/marlin';
+import MarlinIcon from './MarlinIcon';
+import MarlinPanel from './MarlinPanel';
+import { localDate, SOURCES } from '@/lib/data/live';
+import { LAYERS, layer, type LayerId } from '@/lib/layers';
+import { cssGradient } from '@/lib/palettes';
+import { dayLabel, hourLabel, num } from '@/lib/format';
+import { loadWaypoints, newId, saveWaypoints, MAX_WAYPOINTS, type Conditions, type Waypoint } from '@/lib/waypoints';
+import { useData, type Loaded } from './useData';
+import { hasWebGL, type MapState } from './mapLayers';
+import { Button, MapButton, Panel } from './ui';
+import LayerPanel from './LayerPanel';
+import PointSheet, { conditionsAt } from './PointSheet';
+import WaypointsPanel from './WaypointsPanel';
+import CoordPanel from './CoordPanel';
+
+const MapView = dynamic(() => import('./MapView'), { ssr: false });
+const MapView2D = dynamic(() => import('./MapView2D'), { ssr: false });
+
+type PanelId = 'layers' | 'point' | 'waypoints' | 'coords' | 'about' | 'marlin' | null;
+
+const initialState: MapState = {
+  a: 'sst',
+  b: null,
+  opacityB: 0.6,
+  ranges: Object.fromEntries(LAYERS.map((l) => [l.id, l.range])) as MapState['ranges'],
+  hour: 0,
+  isobars: false,
+  depthLines: true,
+  isotherms: false,
+  theme: 'noite',
+};
+
+function fieldFor(d: Loaded, id: LayerId, hour: number) {
+  if (id === 'sst') return d.sst;
+  if (id === 'chl') return d.chl;
+  if (id === 'cur') return d.curSpeed;
+  if (id === 'wind') return d.windSpeed[hour];
+  if (id === 'pres') return d.forecast.pressure[hour];
+  return d.forecast.waveHeight[hour];
+}
+
+/** "sáb 13/12" para uma data AAAA-MM-DD (meio-dia, para não virar o dia no fuso) */
+function dayChip(date: string) {
+  const d = new Date(`${date}T15:00:00Z`);
+  const wd = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', timeZone: 'America/Sao_Paulo' }).format(d).replace('.', '');
+  return `${wd} ${dayLabel(d.toISOString())}`;
+}
+
+const timeLabel = (iso: string) =>
+  new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date(iso)).replace(',', ' às');
+
+export default function App() {
+  const { data, error, retry, busy, index, days, day, chooseDay, refresh } = useData();
+  const [refreshing, setRefreshing] = useState(false);
+  const [state, setState] = useState<MapState>(initialState);
+  const [panel, setPanel] = useState<PanelId>(null);
+  const [picked, setPicked] = useState<[number, number] | null>(null);
+  const [gps, setGps] = useState<[number, number] | null>(null);
+  const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
+  const [flyTo, setFlyTo] = useState<{ center: [number, number]; key: number } | null>(null);
+  const [showSpots, setShowSpots] = useState(false);
+  const spots = useMemo(() => (data && showSpots ? rankSpots(data) : []), [data, showSpots]);
+  const [toastMsg, setToastMsg] = useState<{ text: string; undo?: () => void } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // WebGL quando dá; senão, o desenho em 2D (algumas páginas publicadas não liberam WebGL)
+  const [renderer, setRenderer] = useState<'gl' | '2d' | null>(null);
+  useEffect(() => setRenderer(hasWebGL() ? 'gl' : '2d'), []);
+
+  useEffect(() => setWaypoints(loadWaypoints()), []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = state.theme;
+  }, [state.theme]);
+
+  const toast = useCallback((text: string, undo?: () => void) => {
+    clearTimeout(toastTimer.current);
+    setToastMsg({ text, undo });
+    toastTimer.current = setTimeout(() => setToastMsg(null), undo ? 6000 : 4500);
+  }, []);
+
+  const update = (patch: Partial<MapState>) => setState((s) => ({ ...s, ...patch }));
+  const persist = (list: Waypoint[]) => {
+    setWaypoints(list);
+    if (!saveWaypoints(list)) toast('Este navegador não deixa guardar dados. Os waypoints valem só até fechar a página.');
+  };
+
+  // horários da previsão no dia escolhido
+  const dayHours = useMemo(
+    () => (data && day ? data.forecast.times.map((t, i) => ({ t, i })).filter(({ t }) => localDate(t) === day) : []),
+    [data, day],
+  );
+  useEffect(() => {
+    if (!dayHours.length) return;
+    const noon = dayHours.reduce((b, h) => (Math.abs(new Date(h.t).getUTCHours() - 15) < Math.abs(new Date(b.t).getUTCHours() - 15) ? h : b));
+    setState((s) => (dayHours.some((h) => h.i === s.hour) ? s : { ...s, hour: noon.i }));
+  }, [dayHours]);
+
+  const doRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const r = await refresh();
+      if (index?.mode === 'snapshot') toast('Esta prévia usa um retrato fixo. No site publicado os dados se atualizam a cada 3 horas.');
+      else toast(r === 'novo' ? 'Dados novos carregados.' : `Já está com os dados mais recentes (atualizados em ${timeLabel(index!.updatedAt)}). O robô busca novos a cada 3 horas.`);
+    } catch {
+      toast('Sem conexão para buscar dados novos. Tente de novo em instantes.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const pickedWaypoint = picked ? waypoints.find((w) => Math.abs(w.lat - picked[0]) < 1e-6 && Math.abs(w.lon - picked[1]) < 1e-6) : undefined;
+
+  const locate = () => {
+    if (!('geolocation' in navigator)) return toast('Este aparelho não informa a localização.');
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const c: [number, number] = [p.coords.latitude, p.coords.longitude];
+        setGps(c);
+        setFlyTo({ center: [c[1], c[0]], key: Date.now() });
+      },
+      () =>
+        toast(
+          window.self !== window.top
+            ? 'Esta prévia não tem acesso à sua localização: o navegador bloqueia dentro de páginas publicadas. No site final o botão funciona.'
+            : 'Não foi possível obter sua posição. Verifique a permissão de localização do navegador.',
+        ),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
+
+  if (error) {
+    return (
+      <main className="grid h-dvh place-items-center p-6 text-center">
+        <div>
+          <h1 className="mb-2 text-xl">Não foi possível carregar os dados do mar</h1>
+          <p className="mb-4 text-text-muted">{error}</p>
+          <Button variant="primary" onClick={retry}>
+            Tentar de novo
+          </Button>
+        </div>
+      </main>
+    );
+  }
+
+  const def = layer(state.a);
+  const isForecast = def.forecast || (state.b ? layer(state.b).forecast : false) || state.isobars;
+  const [lo, hi] = state.ranges[state.a];
+  const dataDate = data ? (state.a === 'sst' ? data.sst.validAt : state.a === 'chl' ? data.chl.validAt : state.a === 'cur' ? data.currents.validAt : data.forecast.times[state.hour]) : '';
+
+  return (
+    <main className="relative h-dvh overflow-hidden">
+      {data && renderer ? (
+        renderer === 'gl' ? (
+        <MapView
+          onFail={() => setRenderer('2d')}
+          spots={spots}
+          data={data}
+          state={state}
+          waypoints={waypoints}
+          picked={picked}
+          gps={gps}
+          flyTo={flyTo}
+          onPick={(lat, lon) => {
+            setPicked([lat, lon]);
+            setPanel('point');
+          }}
+        />
+        ) : (
+        <MapView2D
+          spots={spots}
+          data={data}
+          state={state}
+          waypoints={waypoints}
+          picked={picked}
+          gps={gps}
+          flyTo={flyTo}
+          onPick={(lat, lon) => {
+            setPicked([lat, lon]);
+            setPanel('point');
+          }}
+        />
+        )
+      ) : (
+        <div className="absolute inset-0 grid place-items-center bg-map-base" aria-live="polite">
+          <div className="text-center">
+            <div className="mx-auto mb-3 h-1 w-40 overflow-hidden rounded-sm bg-surface-raised">
+              <div className="h-full w-1/2 animate-pulse bg-accent" />
+            </div>
+            <p className="text-sm text-text-muted">Carregando temperatura, clorofila, correntes e previsão…</p>
+          </div>
+        </div>
+      )}
+
+      {/* topo */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-center gap-2">
+        <span className="glass pointer-events-auto flex h-10 items-center gap-1.5 rounded-pill border border-border px-3.5 text-sm font-semibold">
+          <MapPin size={16} aria-hidden /> Espírito Santo
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            // liga e desliga os pontos; ao ligar, abre a lista; ao desligar, fecha
+            const on = !showSpots;
+            setShowSpots(on);
+            if (on) setPanel('marlin');
+            else if (panel === 'marlin') setPanel(null);
+          }}
+          aria-pressed={showSpots}
+          title={showSpots ? 'Ocultar pontos de marlim' : 'Mostrar pontos de marlim'}
+          className={`pointer-events-auto flex h-10 shrink-0 items-center gap-1.5 rounded-pill border-2 px-3.5 text-sm font-bold shadow-card ${
+            showSpots ? 'border-white text-white' : 'glass border-border text-text'
+          }`}
+          style={showSpots ? { background: '#1f6fe5' } : undefined}
+        >
+          <MarlinIcon size={26} /> Marlim
+          <span
+            aria-hidden
+            className={`ml-0.5 rounded-pill px-1.5 py-0.5 text-[10px] font-extrabold ${showSpots ? 'bg-white text-[#1f6fe5]' : 'bg-surface-raised text-text-muted'}`}
+          >
+            {showSpots ? 'LIGADO' : 'DESLIGADO'}
+          </span>
+        </button>
+        <div className="no-scrollbar pointer-events-auto flex max-w-full gap-1.5 overflow-x-auto" role="radiogroup" aria-label="Camada principal">
+          {LAYERS.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              role="radio"
+              aria-checked={state.a === l.id}
+              onClick={() => update({ a: l.id, b: state.b === l.id ? null : state.b })}
+              className={`h-10 shrink-0 rounded-pill border px-3.5 text-sm font-semibold ${state.a === l.id ? 'border-transparent bg-accent text-on-accent' : 'glass border-border'}`}
+            >
+              {l.short}
+              {l.forecast ? ' ·  previsão' : ''}
+            </button>
+          ))}
+        </div>
+
+      </div>
+
+      {/* legenda */}
+      {data && (
+        <div className="glass absolute left-3 top-[7.5rem] z-10 w-56 rounded-md border border-border px-3 py-2.5 text-xs sm:top-16">
+          <div className="flex justify-between">
+            <span className="font-semibold">
+              {def.short} · {def.unit}
+            </span>
+            <span className="text-text-muted">{def.forecast ? hourLabel(dataDate) : dayLabel(dataDate)}</span>
+          </div>
+          <div className="my-1.5 h-2.5 rounded-sm" style={{ background: cssGradient(def.palette) }} />
+          <div className="tabular flex justify-between text-text-muted">
+            <span>{num(lo, def.digits)}</span>
+            <span>{num(hi, def.digits)}</span>
+          </div>
+          {!def.forecast && (
+            <div className="mt-1.5 text-text-muted">
+              {state.a === 'sst' ? data.sources.sst : state.a === 'chl' ? data.sources.chl : data.sources.cur}
+              {localDate(dataDate) !== data.day && <span className="text-warning"> · o mais recente que há para {dayChip(data.day)}</span>}
+            </div>
+          )}
+          {index && (
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2">
+              <button type="button" onClick={() => setPanel('about')} className={`flex items-center gap-1 text-left ${index.mode === 'snapshot' ? 'font-bold text-warning' : 'text-text-muted'}`}>
+                <Info size={13} aria-hidden className="shrink-0" />
+                {index.mode === 'snapshot' ? 'Prévia: retrato fixo' : `Atualizado ${timeLabel(index.updatedAt)}`}
+              </button>
+              <button
+                type="button"
+                onClick={doRefresh}
+                disabled={refreshing}
+                className="flex shrink-0 items-center gap-1 rounded-pill bg-accent px-2.5 py-1 font-bold text-on-accent disabled:opacity-60"
+              >
+                <RefreshCw size={13} aria-hidden className={refreshing || busy ? 'animate-spin' : ''} /> Atualizar
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* botões do mapa */}
+      <div className="absolute right-3 top-[7.5rem] z-10 flex flex-col gap-2.5 sm:top-16">
+        <MapButton label="Camadas" active={panel === 'layers'} onClick={() => setPanel(panel === 'layers' ? null : 'layers')}>
+          <Layers size={22} />
+        </MapButton>
+        <MapButton label="Waypoints" active={panel === 'waypoints'} onClick={() => setPanel(panel === 'waypoints' ? null : 'waypoints')}>
+          <MapPin size={22} />
+        </MapButton>
+        <MapButton label="Centralizar na minha posição" active={!!gps} onClick={locate}>
+          <Crosshair size={22} />
+        </MapButton>
+        <MapButton label={state.theme === 'noite' ? 'Tema sol (alto contraste)' : 'Tema noite'} onClick={() => update({ theme: state.theme === 'noite' ? 'sol' : 'noite' })}>
+          {state.theme === 'noite' ? <Sun size={22} /> : <Moon size={22} />}
+        </MapButton>
+      </div>
+
+      {/* dia e, nas camadas de previsão, hora */}
+      {data && panel !== 'point' && (
+        <div className="absolute inset-x-0 bottom-3 z-10 flex flex-col gap-2 md:right-[var(--panel-w,0px)]">
+          {isForecast &&
+            (dayHours.length ? (
+              <div className="no-scrollbar flex gap-2 overflow-x-auto px-3" role="listbox" aria-label="Hora da previsão">
+                {dayHours.map(({ t, i }) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="option"
+                    aria-selected={i === state.hour}
+                    onClick={() => update({ hour: i })}
+                    className={`h-9 shrink-0 rounded-pill border px-3 text-sm ${i === state.hour ? 'border-transparent bg-accent font-bold text-on-accent' : 'glass border-border'}`}
+                  >
+                    {hourLabel(t).split(' ')[1]}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="px-3">
+                <span className="glass inline-block rounded-md border border-border px-3 py-1.5 text-sm">
+                  Vento, ondas e pressão começam em {hourLabel(data.forecast.times[0])}. Mostrando o primeiro horário.
+                </span>
+              </div>
+            ))}
+          <div className="no-scrollbar flex gap-2 overflow-x-auto px-3 pb-1" role="listbox" aria-label="Dia">
+            {days.map((d) => (
+              <button
+                key={d.date}
+                type="button"
+                role="option"
+                aria-selected={d.date === day}
+                onClick={() => chooseDay(d.date)}
+                className={`flex h-11 shrink-0 flex-col items-center justify-center rounded-md border px-3 leading-tight ${
+                  d.date === day ? 'border-transparent bg-accent text-on-accent' : 'glass border-border'
+                }`}
+              >
+                <span className="text-sm font-bold">{dayChip(d.date)}</span>
+                <span className={`text-[10px] font-semibold uppercase ${d.date === day ? '' : d.kind === 'satélite' ? 'text-success' : 'text-text-muted'}`}>
+                  {d.kind === 'satélite' ? 'satélite' : 'previsão'}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* rodapé de créditos */}
+      <button type="button" onClick={() => setPanel('about')} className="absolute bottom-0 left-0 z-0 px-2 py-0.5 text-[10px] text-text-muted opacity-80">
+        Dados: NASA, NOAA, Copernicus Marine (UE)
+      </button>
+
+      {data && panel === 'layers' && <LayerPanel state={state} onChange={update} fieldOf={(id) => fieldFor(data, id, state.hour)} onClose={() => setPanel(null)} />}
+
+      {data && panel === 'point' && picked && (
+        <PointSheet
+          data={data}
+          lat={picked[0]}
+          lon={picked[1]}
+          hour={state.hour}
+          gps={gps}
+          waypointName={pickedWaypoint?.name}
+          onHour={(h) => update({ hour: h })}
+          onClose={() => {
+            setPanel(null);
+            setPicked(null);
+          }}
+          onSave={(c: Conditions) => {
+            if (pickedWaypoint) {
+              persist(waypoints.map((w) => (w.id === pickedWaypoint.id ? { ...w, conditions: c } : w)));
+              toast('Condições do waypoint atualizadas.');
+              return;
+            }
+            if (waypoints.length >= MAX_WAYPOINTS) return toast(`Limite de ${MAX_WAYPOINTS} waypoints.`);
+            const w: Waypoint = { id: newId(), name: `Ponto ${waypoints.length + 1}`, lat: picked[0], lon: picked[1], createdAt: new Date().toISOString(), conditions: c };
+            persist([...waypoints, w]);
+            toast(`${w.name} salvo. Renomeie na lista de waypoints.`);
+          }}
+        />
+      )}
+
+      {data && panel === 'marlin' && (
+        <MarlinPanel
+          spots={spots}
+          dataDate={data.sst.validAt}
+          day={dayChip(data.day)}
+          basis={data.sources.sst}
+          onClose={() => setPanel(null)}
+          onGo={(sp) => {
+            setPicked([sp.lat, sp.lon]);
+            setFlyTo({ center: [sp.lon, sp.lat], key: Date.now() });
+            setPanel('point');
+          }}
+        />
+      )}
+
+      {panel === 'waypoints' && (
+        <WaypointsPanel
+          list={waypoints}
+          gps={gps}
+          toast={toast}
+          onClose={() => setPanel(null)}
+          onAddByCoords={() => setPanel('coords')}
+          onOpen={(w) => {
+            setPicked([w.lat, w.lon]);
+            setFlyTo({ center: [w.lon, w.lat], key: Date.now() });
+            setPanel('point');
+          }}
+          onRename={(id, name) => persist(waypoints.map((w) => (w.id === id ? { ...w, name } : w)))}
+          onDelete={(w) => {
+            const before = waypoints;
+            persist(waypoints.filter((x) => x.id !== w.id));
+            toast(`${w.name} apagado.`, () => persist(before));
+          }}
+          onImport={(pts) => {
+            const room = MAX_WAYPOINTS - waypoints.length;
+            const add = pts.slice(0, room).map((p) => ({
+              id: newId(),
+              ...p,
+              createdAt: new Date().toISOString(),
+              conditions: data ? conditionsAt(data, p.lat, p.lon) : { dataDate: '' },
+            }));
+            persist([...waypoints, ...add]);
+            toast(`${add.length} waypoints importados${add.length < pts.length ? ` (limite de ${MAX_WAYPOINTS})` : ''}.`);
+          }}
+        />
+      )}
+
+      {panel === 'coords' && (
+        <CoordPanel
+          onClose={() => setPanel('waypoints')}
+          onCreate={(name, lat, lon) => {
+            const w: Waypoint = { id: newId(), name, lat, lon, createdAt: new Date().toISOString(), conditions: data ? conditionsAt(data, lat, lon) : { dataDate: '' } };
+            persist([...waypoints, w]);
+            setPicked([lat, lon]);
+            setFlyTo({ center: [lon, lat], key: Date.now() });
+            setPanel('point');
+            toast(`${name} criado.`);
+          }}
+        />
+      )}
+
+      {panel === 'about' && (
+        <Panel title="Sobre os dados" onClose={() => setPanel(null)} labelledBy="about-title">
+          {index?.mode === 'snapshot' ? (
+            <p className="mb-3 rounded-md p-3 text-sm" style={{ background: 'color-mix(in srgb, var(--color-warning) 14%, var(--color-surface))' }}>
+              <strong>Esta é uma prévia.</strong> Os dados são reais, mas de um retrato fixo. No site publicado eles se atualizam sozinhos a cada 3 horas.
+            </p>
+          ) : (
+            index && (
+              <p className="mb-3 text-sm">
+                Dados atualizados em <strong>{timeLabel(index.updatedAt)}</strong>. Um robô busca tudo de novo a cada 3 horas. Os dias marcados
+                como <strong>satélite</strong> são observação; os de <strong>previsão</strong> vêm de modelos numéricos e mudam a cada atualização.
+              </p>
+            )
+          )}
+          <p className="mb-4 text-sm text-text-muted">
+            Ferramenta de planejamento. Não substitui carta náutica, previsão oficial da Marinha nem o bom senso a bordo.
+          </p>
+          <ul className="space-y-3 text-sm">
+            {SOURCES.map((s) => (
+              <li key={s.name}>
+                <div className="font-semibold">{s.name}</div>
+                <div className="text-text-muted">{s.credit}</div>
+                <a className="text-accent underline" href={s.url} target="_blank" rel="noreferrer">
+                  {s.url.replace('https://', '')}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {toastMsg && (
+        <div role="status" className={`absolute inset-x-3 z-40 mx-auto flex max-w-md items-center gap-3 rounded-md bg-surface-raised px-4 py-3 text-sm shadow-pop ${panel ? 'top-3' : 'bottom-32'}`}>
+          <span className="flex-1">{toastMsg.text}</span>
+          {toastMsg.undo && (
+            <button
+              type="button"
+              className="font-bold text-accent"
+              onClick={() => {
+                toastMsg.undo!();
+                setToastMsg(null);
+              }}
+            >
+              Desfazer
+            </button>
+          )}
+        </div>
+      )}
+    </main>
+  );
+}
