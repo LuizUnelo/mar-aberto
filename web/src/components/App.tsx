@@ -243,9 +243,27 @@ export default function App() {
 
       </div>
 
-      {/* legenda */}
-      {data && (
-        <div className="glass absolute left-3 top-[7.5rem] z-10 w-56 rounded-md border border-border px-3 py-2.5 text-xs xl:top-16">
+      {/* botões do mapa */}
+      <div className="absolute right-3 top-[7.5rem] z-10 flex flex-col gap-2.5 xl:top-16">
+        <MapButton label="Camadas" active={panel === 'layers'} onClick={() => setPanel(panel === 'layers' ? null : 'layers')}>
+          <Layers size={22} />
+        </MapButton>
+        <MapButton label="Waypoints" active={panel === 'waypoints'} onClick={() => setPanel(panel === 'waypoints' ? null : 'waypoints')}>
+          <MapPin size={22} />
+        </MapButton>
+        <MapButton label="Centralizar na minha posição" active={!!gps} onClick={locate}>
+          <Crosshair size={22} />
+        </MapButton>
+        <MapButton label={state.theme === 'noite' ? 'Tema sol (alto contraste)' : 'Tema noite'} onClick={() => update({ theme: state.theme === 'noite' ? 'sol' : 'noite' })}>
+          {state.theme === 'noite' ? <Sun size={22} /> : <Moon size={22} />}
+        </MapButton>
+      </div>
+
+      {/* dia e, nas camadas de previsão, hora */}
+      {data && panel !== 'point' && (
+        <div className="absolute inset-x-0 bottom-3 z-10 flex flex-col gap-2 md:right-[var(--panel-w,0px)]">
+          <div className="px-3">
+        <div className="glass w-60 rounded-md border border-border px-3 py-2.5 text-xs">
           <div className="flex justify-between">
             <span className="font-semibold">
               {def.short} · {def.unit}
@@ -280,27 +298,7 @@ export default function App() {
             </div>
           )}
         </div>
-      )}
-
-      {/* botões do mapa */}
-      <div className="absolute right-3 top-[7.5rem] z-10 flex flex-col gap-2.5 xl:top-16">
-        <MapButton label="Camadas" active={panel === 'layers'} onClick={() => setPanel(panel === 'layers' ? null : 'layers')}>
-          <Layers size={22} />
-        </MapButton>
-        <MapButton label="Waypoints" active={panel === 'waypoints'} onClick={() => setPanel(panel === 'waypoints' ? null : 'waypoints')}>
-          <MapPin size={22} />
-        </MapButton>
-        <MapButton label="Centralizar na minha posição" active={!!gps} onClick={locate}>
-          <Crosshair size={22} />
-        </MapButton>
-        <MapButton label={state.theme === 'noite' ? 'Tema sol (alto contraste)' : 'Tema noite'} onClick={() => update({ theme: state.theme === 'noite' ? 'sol' : 'noite' })}>
-          {state.theme === 'noite' ? <Sun size={22} /> : <Moon size={22} />}
-        </MapButton>
-      </div>
-
-      {/* dia e, nas camadas de previsão, hora */}
-      {data && panel !== 'point' && (
-        <div className="absolute inset-x-0 bottom-3 z-10 flex flex-col gap-2 md:right-[var(--panel-w,0px)]">
+          </div>
           {isForecast &&
             (dayHours.length ? (
               <div className="no-scrollbar flex gap-2 overflow-x-auto px-3" role="listbox" aria-label="Hora da previsão">
@@ -395,7 +393,7 @@ export default function App() {
           spots={spots}
           dataDate={data.sst.validAt}
           day={dayChip(data.day)}
-          basis={data.sources.sst}
+          basis={data.sources.chl === 'sem dado' ? `${data.sources.sst}; ainda sem clorofila, então pesa só temperatura, fundo e corrente` : data.sources.sst}
           onClose={() => setPanel(null)}
           onGo={(sp) => {
             setPicked([sp.lat, sp.lon]);

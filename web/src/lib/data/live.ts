@@ -126,7 +126,7 @@ export async function loadDay(ix: Index, date: string): Promise<DayData> {
   const [s, c, u] = await Promise.all([pick('sst'), pick('chl').catch(() => null), pick('cur').catch(() => null)]);
   const sst = await decodeSst(s as PSst);
   const chl = c ? await decodeChl(c as PChl) : { ...sst, data: sst.data.map(() => NaN), source: 'sem dado' };
-  const empty = { ...box(s as PSst), data: new Float32Array((s as PSst).nlat * (s as PSst).nlon) };
+  const empty = { ...box(s as PSst), data: new Float32Array((s as PSst).nlat * (s as PSst).nlon).fill(NaN) };
   const cur = u ? await decodeCur(u as PCur) : { validAt: sst.validAt, source: 'sem dado', u: empty, v: empty };
   return { sst, chl, cur };
 }
