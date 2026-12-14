@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Crosshair, Layers, MapPin, Moon, Sun, Info, RefreshCw } from 'lucide-react';
+import { Crosshair, Layers, MapPin, Moon, Sun, Info, RefreshCw, Maximize2, Minimize2 } from 'lucide-react';
 import { rankSpots } from '@/lib/marlin';
 import MarlinIcon from './MarlinIcon';
 import MarlinPanel from './MarlinPanel';
@@ -58,6 +58,7 @@ const timeLabel = (iso: string) =>
 export default function App() {
   const { data, error, retry, busy, index, days, day, chooseDay, refresh } = useData();
   const [refreshing, setRefreshing] = useState(false);
+  const [clean, setClean] = useState(false); // mapa livre: esconde barras, legenda e botões
   const [state, setState] = useState<MapState>(initialState);
   const [panel, setPanel] = useState<PanelId>(null);
   const [picked, setPicked] = useState<[number, number] | null>(null);
@@ -197,7 +198,7 @@ export default function App() {
       )}
 
       {/* topo */}
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-center gap-2">
+      <div className={`pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-center gap-2 ${clean ? 'hidden' : ''}`}>
         <span className="glass pointer-events-auto flex h-10 items-center gap-1.5 rounded-pill border border-border px-3.5 text-sm font-semibold">
           <MapPin size={16} aria-hidden /> Espírito Santo
         </span>
@@ -244,7 +245,27 @@ export default function App() {
       </div>
 
       {/* botões do mapa */}
-      <div className="absolute right-3 top-[7.5rem] z-10 flex flex-col gap-2.5 xl:top-16">
+      {clean ? (
+        <button
+          type="button"
+          onClick={() => setClean(false)}
+          aria-label="Mostrar informações"
+          className="glass absolute right-3 top-3 z-20 flex h-10 items-center gap-1.5 rounded-pill border border-border px-3 text-sm font-semibold"
+        >
+          <Minimize2 size={16} aria-hidden /> {def.short}
+          {day ? ` · ${dayChip(day)}` : ''}
+        </button>
+      ) : null}
+      <div className={`absolute right-3 top-[7.5rem] z-10 flex flex-col gap-2.5 xl:top-16 ${clean ? 'hidden' : ''}`}>
+        <MapButton
+          label="Mapa livre: esconder informações"
+          onClick={() => {
+            setClean(true);
+            setPanel(null);
+          }}
+        >
+          <Maximize2 size={22} />
+        </MapButton>
         <MapButton label="Camadas" active={panel === 'layers'} onClick={() => setPanel(panel === 'layers' ? null : 'layers')}>
           <Layers size={22} />
         </MapButton>
@@ -260,7 +281,7 @@ export default function App() {
       </div>
 
       {/* dia e, nas camadas de previsão, hora */}
-      {data && panel !== 'point' && (
+      {data && panel !== 'point' && !clean && (
         <div className="absolute inset-x-0 bottom-3 z-10 flex flex-col gap-2 md:right-[var(--panel-w,0px)]">
           <div className="px-3">
         <div className="glass w-60 rounded-md border border-border px-3 py-2.5 text-xs">
@@ -355,7 +376,7 @@ export default function App() {
       )}
 
       {/* rodapé de créditos */}
-      <button type="button" onClick={() => setPanel('about')} className="absolute bottom-0 left-0 z-0 px-2 py-0.5 text-[10px] text-text-muted opacity-80">
+      <button type="button" onClick={() => setPanel('about')} data-clean={clean} className="absolute bottom-0 left-0 z-0 data-[clean=true]:hidden px-2 py-0.5 text-[10px] text-text-muted opacity-80">
         Dados: NASA, NOAA, Copernicus Marine (UE)
       </button>
 
