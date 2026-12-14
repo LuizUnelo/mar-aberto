@@ -56,11 +56,11 @@ def log(msg: str) -> None:
 
 # ---------------------------------------------------------------- utilidades
 
-def get_text(url: str, tries: int = 4) -> str:
+def get_text(url: str, tries: int = 4, timeout: int = 180) -> str:
     last = None
     for k in range(tries):
         try:
-            r = session.get(url, timeout=180)
+            r = session.get(url, timeout=timeout)
             if r.status_code == 200:
                 return r.text
             last = f"HTTP {r.status_code}: {r.text[:200]}"
@@ -153,7 +153,7 @@ def mur_days() -> dict[str, dict]:
     return out
 
 
-def forecast_wx() -> dict:
+def forecast_wx_pacioos() -> dict:
     """GFS (vento, pressão) e WW3 (ondas) de 3 em 3 h, de agora até o fim da previsão."""
     now = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
     t0 = now - dt.timedelta(hours=now.hour % 3)
@@ -161,9 +161,9 @@ def forecast_wx() -> dict:
     lat_q = "[(-22.0):1:(-17.5)]"
     lon_q = "[(318.5):1:(324.5)]"
     gq = ",".join(f"{v}[({t0s}):1:(last)]{lat_q}{lon_q}" for v in ("ugrd10m", "vgrd10m", "prmslmsl"))
-    gt, glats, glons, gg = csv_grid(get_text(f"{ERDDAP_PACIOOS}/ncep_global.csv0?{gq}"), 3, 1, 2)
+    gt, glats, glons, gg = csv_grid(get_text(f"{ERDDAP_PACIOOS}/ncep_global.csv0?{gq}", tries=2, timeout=60), 3, 1, 2)
     wq = ",".join(f"{v}[({t0s}):3:(last)][(0.0)]{lat_q}{lon_q}" for v in ("Thgt", "Tper", "Tdir"))
-    wt, wlats, wlons, wg = csv_grid(get_text(f"{ERDDAP_PACIOOS}/ww3_global.csv0?{wq}"), 3, 2, 3)
+    wt, wlats, wlons, wg = csv_grid(get_text(f"{ERDDAP_PACIOOS}/ww3_global.csv0?{wq}", tries=2, timeout=60), 3, 2, 3)
     common = [t for t in gt if t in set(wt)]
     # só a sequência contínua de 3 em 3 h a partir do início
     seq = []
@@ -195,6 +195,92 @@ def forecast_wx() -> dict:
         "n": int(buf.size),
         "b64": b64gz(buf),
     }
+
+
+OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
+OPEN_METEO_MARINE = "https://marine-api.open-meteo.com/v1/marine"
+SITE = os.environ.get("SITE_URL", "https://luizunelo.github.io/mar-aberto")
+
+
+def forecast_wx_openmeteo() -> dict:
+    """Mesmas variáveis pela Open-Meteo (modelos GFS/ECMWF e ondas), grade de 0,5°."""
+    lats = np.arange(-22.0, -17.49, 0.5)
+    lons = np.arange(-41.5, -35.49, 0.5)
+    pts = [(la, lo) for la in lats for lo in lons]
+    q = {
+        "latitude": ",".join(f"{la:.1f}" for la, _ in pts),
+        "longitude": ",".join(f"{lo:.1f}" for _, lo in pts),
+        "timezone": "GMT",
+        "forecast_days": FUTURE_DAYS + 1,
+    }
+
+    def call(url: str, hourly: str, extra: dict) -> list[dict]:
+        for k in range(4):
+            r = session.get(url, params={**q, "hourly": hourly, **extra}, timeout=120)
+            if r.status_code == 200:
+                d = r.json()
+                return d if isinstance(d, list) else [d]
+            time.sleep(5 * (k + 1))
+        raise RuntimeError(f"Open-Meteo HTTP {r.status_code}: {r.text[:200]}")
+
+    wx = call(OPEN_METEO, "wind_speed_10m,wind_direction_10m,pressure_msl", {"wind_speed_unit": "ms"})
+    wv = call(OPEN_METEO_MARINE, "wave_height,wave_period,wave_direction", {})
+    times = wx[0]["hourly"]["time"]
+    now = dt.datetime.now(dt.timezone.utc)
+    start = now.replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=now.hour % 3)
+    keep = [i for i, t in enumerate(times) if dt.datetime.fromisoformat(t + "+00:00") >= start and int(t[11:13]) % 3 == 0]
+    nt, ny, nx = len(keep), len(lats), len(lons)
+
+    def grid(src: list[dict], name: str) -> np.ndarray:
+        a = np.full((nt, ny * nx), np.nan, dtype=np.float32)
+        for p, d in enumerate(src):
+            col = d.get("hourly", {}).get(name) or []
+            for j, i in enumerate(keep):
+                if i < len(col) and col[i] is not None:
+                    a[j, p] = col[i]
+        return a.reshape(nt, ny, nx)
+
+    spd, ddir, p = grid(wx, "wind_speed_10m"), grid(wx, "wind_direction_10m"), grid(wx, "pressure_msl")
+    rad = np.deg2rad(ddir)
+    u, v = -spd * np.sin(rad), -spd * np.cos(rad)  # direção é de onde vem
+    hs, tp, dp = grid(wv, "wave_height"), grid(wv, "wave_period"), grid(wv, "wave_direction")
+    specs = [("u", u, -32, 0.25), ("v", v, -32, 0.25), ("p", p, 990, 0.2), ("hs", hs, 0, 0.05), ("tp", tp, 0, 0.1), ("dp", dp, 0, 1.5)]
+    buf = np.concatenate([quantize(a, o, s).ravel() for _, a, o, s in specs])
+    t0 = times[keep[0]] + ":00Z"
+    log(f"Previsão Open-Meteo: {nt} horários de {t0}, grade {ny}x{nx}")
+    return {
+        "source": "Open-Meteo (modelos GFS e ECMWF; ondas do modelo marinho)",
+        "t0": t0, "dt_h": 3,
+        "lat0": float(lats[0]), "lat1": float(lats[-1]), "lon0": float(lons[0]), "lon1": float(lons[-1]),
+        "nt": nt, "nlat": ny, "nlon": nx,
+        "vars": [{"name": n, "offset": o, "scale": s} for n, _, o, s in specs],
+        "n": int(buf.size), "b64": b64gz(buf),
+    }
+
+
+def previous_wx() -> dict:
+    """A última previsão publicada no site, se ainda cobre as próximas horas."""
+    r = session.get(f"{SITE}/data/wx.json", timeout=60)
+    r.raise_for_status()
+    wx = r.json()
+    t0 = dt.datetime.fromisoformat(wx["t0"].replace("Z", "+00:00"))
+    now = dt.datetime.now(dt.timezone.utc)
+    k = int((now - t0).total_seconds() // (wx["dt_h"] * 3600))
+    if k >= wx["nt"] - 8:
+        raise RuntimeError("a previsão anterior já venceu")
+    log(f"Mantida a previsão anterior, de {wx['t0']}")
+    return wx
+
+
+def forecast_wx() -> dict:
+    errs = []
+    for name, fn in (("PacIOOS", forecast_wx_pacioos), ("Open-Meteo", forecast_wx_openmeteo), ("site anterior", previous_wx)):
+        try:
+            return fn()
+        except Exception as e:
+            errs.append(f"{name}: {str(e)[:160]}")
+            log(f"AVISO previsão via {name} falhou: {str(e)[:160]}")
+    raise RuntimeError("; ".join(errs))
 
 
 # ---------------------------------------------------------------- Copernicus
@@ -343,8 +429,8 @@ def main() -> int:
     (OUT / "index.json").write_text(json.dumps(index, indent=1, ensure_ascii=False))
     log(f"Gravado: {len(index_days)} dia(s) com dados; previsão: {'sim' if wx else 'não'}")
 
-    if not index_days and not wx:
-        log("Nada foi coletado.")
+    if not index_days or not wx:
+        log("Faltou temperatura ou previsão: o site publicado continua com a versão anterior.")
         return 1
     return 0 if errors == 0 else 0  # parcial ainda publica
 
