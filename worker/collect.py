@@ -40,7 +40,12 @@ LAT0, LAT1, LON0, LON1 = -21.9, -17.9, -41.25, -36.0
 PAST_DAYS = 3  # dias observados antes de hoje
 FUTURE_DAYS = 5  # dias de previsão depois de hoje
 
-ERDDAP_NOAA = "https://coastwatch.pfeg.noaa.gov/erddap/griddap"
+# o mesmo dado MUR em servidores diferentes da NOAA: se um bloquear, tenta o próximo
+ERDDAP_MUR = [
+    "https://coastwatch.pfeg.noaa.gov/erddap/griddap",
+    "https://upwell.pfeg.noaa.gov/erddap/griddap",
+    "https://polarwatch.noaa.gov/erddap/griddap",
+]
 ERDDAP_PACIOOS = "https://pae-paha.pacioos.hawaii.edu/erddap/griddap"
 
 session = requests.Session()
@@ -138,13 +143,24 @@ def local_date(iso: str) -> str:
 # ---------------------------------------------------------------- NOAA
 
 def mur_days() -> dict[str, dict]:
+    errs = []
+    for base in ERDDAP_MUR:
+        try:
+            return mur_days_from(base)
+        except Exception as e:
+            errs.append(f"{base.split('/')[2]}: {str(e)[:120]}")
+            log(f"AVISO MUR em {base.split('/')[2]} falhou: {str(e)[:120]}")
+    raise RuntimeError("; ".join(errs))
+
+
+def mur_days_from(base: str) -> dict[str, dict]:
     """Últimas composições MUR (uma por dia, ~2 dias de atraso)."""
     out: dict[str, dict] = {}
-    txt = get_text(f"{ERDDAP_NOAA}/jplMURSST41.csv0?time[last-{PAST_DAYS + 2}:1:last]")
+    txt = get_text(f"{base}/jplMURSST41.csv0?time[last-{PAST_DAYS + 2}:1:last]", tries=2, timeout=90)
     times = [l.strip() for l in txt.strip().splitlines()]
     for t in times:
         q = f"analysed_sst[({t})][({LAT0}):2:({LAT1})][({LON0}):2:({LON1})]"
-        tt, lats, lons, g = csv_grid(get_text(f"{ERDDAP_NOAA}/jplMURSST41.csv0?{q}"), 1, 1, 2)
+        tt, lats, lons, g = csv_grid(get_text(f"{base}/jplMURSST41.csv0?{q}", tries=2, timeout=120), 1, 1, 2)
         a = g[0, 0]
         # a composição MUR é do dia anterior às 09 UTC: o dia do dado é a data em UTC
         day = t[:10]
@@ -402,6 +418,24 @@ def main() -> int:
         copernicus(days, sst_by_day, chl_by_day, cur_by_day)
     else:
         log("AVISO: sem credenciais do Copernicus; clorofila, correntes e previsão de temperatura ficam de fora")
+
+    # o que faltar e já estava publicado no site continua valendo
+    try:
+        prev = session.get(f"{SITE}/data/index.json", timeout=60).json()
+        for entry in prev.get("days", []):
+            d = entry["date"]
+            if d not in days or all(d in src for src in (sst_by_day, chl_by_day, cur_by_day)):
+                continue
+            old = session.get(f"{SITE}/data/days/{d}.json", timeout=60).json()
+            kept = []
+            for key, src in (("sst", sst_by_day), ("chl", chl_by_day), ("cur", cur_by_day)):
+                if d not in src and key in old:
+                    src[d] = old[key]
+                    kept.append(key)
+            if kept:
+                log(f"Mantido do site anterior: {d} {', '.join(kept)}")
+    except Exception as e:
+        log(f"AVISO não deu para ler o site anterior: {str(e)[:120]}")
 
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "days").mkdir(exist_ok=True)
