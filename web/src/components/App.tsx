@@ -130,6 +130,11 @@ export default function App() {
     }
   };
 
+  // cada litoral tem a sua escala de temperatura
+  useEffect(() => {
+    setState((st) => ({ ...st, ranges: { ...st.ranges, sst: REGIONS[regionId].sstRange } }));
+  }, [regionId]);
+
   const pickedWaypoint = picked ? waypoints.find((w) => Math.abs(w.lat - picked[0]) < 1e-6 && Math.abs(w.lon - picked[1]) < 1e-6) : undefined;
 
   const locate = () => {
