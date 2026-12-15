@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Mar Aberto · ES',
+  title: 'Mar Aberto · ES e RJ',
   description: 'Temperatura da água, clorofila, correntes, vento e ondas no litoral do Espírito Santo e do Rio de Janeiro.',
 };
 
