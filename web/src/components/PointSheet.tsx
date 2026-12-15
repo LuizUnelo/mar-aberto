@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import { inside, sample } from '@/lib/grid';
 import { compass, coord, dayLabel, fromDir, hourLabel, MS_TO_KN, num, rangeBearing, toDir } from '@/lib/format';
 import { Button, Panel, Readout } from './ui';
@@ -103,38 +103,60 @@ export default function PointSheet({ data, lat, lon, hour, gps, waypointName, on
           </Button>
 
           <h3 className="mb-2 text-sm font-semibold">Previsão neste ponto</h3>
-          <div className="-mx-4 overflow-x-auto px-4">
-            <table className="tabular w-full min-w-[420px] text-sm">
-              <caption className="sr-only">Previsão de vento, pressão e ondas, de 3 em 3 horas</caption>
-              <thead className="text-left text-xs text-text-muted">
-                <tr>
-                  <th className="py-1.5 pr-2 font-medium">Hora</th>
-                  <th className="py-1.5 pr-2 text-right font-medium">Vento</th>
-                  <th className="py-1.5 pr-2 text-right font-medium">Pressão</th>
-                  <th className="py-1.5 text-right font-medium">Ondas</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr
-                    key={r.t}
-                    onClick={() => onHour(r.i)}
-                    aria-selected={r.i === hour}
-                    className={`cursor-pointer border-t border-border ${r.i === hour ? 'bg-surface-raised font-semibold' : ''}`}
-                  >
-                    <td className="whitespace-nowrap py-2 pr-2">{hourLabel(r.t)}</td>
-                    <td className="whitespace-nowrap py-2 pr-2 text-right">
-                      {num(r.wind, 0)} nós {compass(r.windFrom)}
-                    </td>
-                    <td className="whitespace-nowrap py-2 pr-2 text-right">{num(r.p, 1)} hPa</td>
-                    <td className="whitespace-nowrap py-2 text-right">
-                      {num(r.hs, 1)} m · {num(r.tp, 0)} s {Number.isNaN(r.dp) ? '' : compass(r.dp)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <table className="tabular w-full table-fixed text-sm">
+            <caption className="sr-only">Previsão de vento, pressão e ondas, de 3 em 3 horas</caption>
+            <colgroup>
+              <col className="w-[18%]" />
+              <col className="w-[27%]" />
+              <col className="w-[22%]" />
+              <col className="w-[33%]" />
+            </colgroup>
+            <thead className="text-xs text-text-muted">
+              <tr>
+                <th className="py-1.5 text-left font-medium">Hora</th>
+                <th className="py-1.5 text-right font-medium">
+                  Vento <span className="block text-[10px] font-normal">nós · de</span>
+                </th>
+                <th className="py-1.5 text-right font-medium">
+                  Pressão <span className="block text-[10px] font-normal">hPa</span>
+                </th>
+                <th className="py-1.5 text-right font-medium">
+                  Ondas <span className="block text-[10px] font-normal">m · s · de</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, k) => {
+                const [wd, hh] = hourLabel(r.t).split(' ');
+                const newDay = k === 0 || hourLabel(rows[k - 1].t).split(' ')[0] !== wd;
+                return (
+                  <Fragment key={r.t}>
+                    {newDay && (
+                      <tr>
+                        <th colSpan={4} scope="rowgroup" className="pb-1 pt-3 text-left text-xs font-bold uppercase text-text-muted">
+                          {wd} {dayLabel(r.t)}
+                        </th>
+                      </tr>
+                    )}
+                    <tr
+                      onClick={() => onHour(r.i)}
+                      aria-selected={r.i === hour}
+                      className={`cursor-pointer border-t border-border ${r.i === hour ? 'bg-surface-raised font-semibold' : ''}`}
+                    >
+                      <td className="py-2">{hh}</td>
+                      <td className="py-2 text-right">
+                        {num(r.wind, 0)} <span className="text-text-muted">{compass(r.windFrom)}</span>
+                      </td>
+                      <td className="py-2 text-right">{num(r.p, 1)}</td>
+                      <td className="py-2 text-right">
+                        {num(r.hs, 1)} · {num(r.tp, 0)} <span className="text-text-muted">{Number.isNaN(r.dp) ? '' : compass(r.dp)}</span>
+                      </td>
+                    </tr>
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         </>
       )}
     </Panel>
