@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Barcos (AIS) · Mar Aberto</title>
+<style>html,body{margin:0;height:100%;background:#0f1a24}#m{position:absolute;inset:0}iframe{border:0}</style>
+</head>
+<body>
+<!-- Mapa público de AIS do VesselFinder (código de incorporação oferecido por eles) -->
+<script>
+  var r = new URLSearchParams(location.search).get('r') === 'rj' ? 'rj' : 'es';
+  var width = '100%';
+  var height = window.innerHeight;
+  var latitude = r === 'rj' ? -23.0 : -20.1;
+  var longitude = r === 'rj' ? -42.3 : -39.6;
+  var zoom = 8;
+  var names = true;
+  var show_track = false;
+</script>
+<script src="https://www.vesselfinder.com/aismap.js"></script>
+</body>
+</html>
