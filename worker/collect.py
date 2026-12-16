@@ -401,6 +401,11 @@ def copernicus(days: list[str], sst_by_day: dict, chl_by_day: dict, cur_by_day: 
         log(f"Clorofila (satélite): {sorted(chl_by_day)}")
 
     def chl_model():
+        # o modelo (25 km) apaga as bordas de cor: só entra se não houver nenhum dia de satélite.
+        # Nos dias sem satélite o site mostra o último satélite (as bordas duram dias).
+        if chl_by_day:
+            log("Clorofila (modelo) não usada: há satélite recente")
+            return
         ds = cm_open("cmems_mod_glo_bgc-pft_anfc_0.25deg_P1D-m", ["chl"], start, end, True)
         n = 0
         for t, d, a, la, lo in daily_frames(ds, "chl"):
