@@ -28,17 +28,19 @@ function wavesUV(dir: Grid, hs: Grid): { u: Grid; v: Grid } {
 const STYLE: Record<AnimKind, { count: number; life: number; width: number; color: string; fade: number }> = {
   wind: { count: 2600, life: 90, width: 1.1, color: 'rgba(255,255,255,0.85)', fade: 0.93 },
   waves: { count: 1300, life: 70, width: 2, color: 'rgba(255,255,255,0.7)', fade: 0.9 },
-  cur: { count: 2200, life: 110, width: 1.2, color: 'rgba(255,255,255,0.85)', fade: 0.94 },
+  cur: { count: 1800, life: 140, width: 1.5, color: 'rgba(255,255,255,0.9)', fade: 0.96 },
 };
 
-export default function Particles({ data, kind, hour, viewport }: { data: Loaded; kind: AnimKind | null; hour: number; viewport: Viewport | null }) {
+export default function Particles({ data, kind, hour, viewport, dark = false }: { data: Loaded; kind: AnimKind | null; hour: number; viewport: Viewport | null; dark?: boolean }) {
+  const darkRef = useRef(dark);
+  darkRef.current = dark;
   const cv = useRef<HTMLCanvasElement>(null);
 
   const field: Field | null = useMemo(() => {
     if (!kind) return null;
     const h = Math.min(hour, data.forecast.times.length - 1);
     if (kind === 'wind') return { u: data.forecast.u[h], v: data.forecast.v[h], px: 0.16 };
-    if (kind === 'cur') return { ...data.currents, px: 2.2 };
+    if (kind === 'cur') return { ...data.currents, px: 5 };
     return { ...wavesUV(data.forecast.waveDir[h], data.forecast.waveHeight[h]), px: 0.55 };
   }, [data, kind, hour]);
 
@@ -103,7 +105,7 @@ export default function Particles({ data, kind, hour, viewport }: { data: Loaded
       ctx.fillStyle = `rgba(0,0,0,${st.fade})`;
       ctx.fillRect(0, 0, w, h);
       ctx.globalCompositeOperation = 'source-over';
-      ctx.strokeStyle = st.color;
+      ctx.strokeStyle = darkRef.current ? st.color.replace('255,255,255', '15,30,45') : st.color;
       ctx.lineWidth = st.width;
       ctx.lineCap = 'round';
       ctx.beginPath();

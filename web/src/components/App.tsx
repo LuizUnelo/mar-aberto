@@ -245,7 +245,7 @@ export default function App() {
         />
         )
       ) : null}
-      {data && <Particles data={data} kind={anim} hour={state.hour} viewport={viewport} />}
+      {data && <Particles data={data} kind={anim} hour={state.hour} viewport={viewport} dark={state.a === 'cur' || state.a === 'chl'} />}
       {data ? null : (
         <div className="absolute inset-0 grid place-items-center bg-map-base" aria-live="polite">
           <div className="text-center">
