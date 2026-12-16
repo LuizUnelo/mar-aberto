@@ -153,7 +153,7 @@ export const localDate = (iso: string) => new Date(iso).toLocaleDateString('en-C
 /** Todos os dias que o seletor mostra: os do índice e os da previsão. */
 export function allDays(ix: Index, fc: Forecast | null): { date: string; kind: 'satélite' | 'previsão' }[] {
   const set = new Map<string, 'satélite' | 'previsão'>();
-  for (const d of ix.days) set.set(d.date, d.sst && d.sst.source.startsWith('satélite') ? 'satélite' : 'previsão');
+  for (const d of ix.days) set.set(d.date, [d.sst, d.chl].some((m) => m?.source.startsWith('satélite')) ? 'satélite' : 'previsão');
   for (const t of fc?.times ?? []) {
     const d = localDate(t);
     if (!set.has(d)) set.set(d, 'previsão');

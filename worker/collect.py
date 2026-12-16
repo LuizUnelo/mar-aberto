@@ -383,6 +383,16 @@ def copernicus(days: list[str], sst_by_day: dict, chl_by_day: dict, cur_by_day: 
                 n += 1
         log(f"Temperatura (modelo) preencheu {n} dia(s)")
 
+    def sst_obs():
+        # temperatura de satélite pelo Copernicus (OSTIA, 0,05°): reserva quando a NOAA não responde
+        ds = cm_open("METOFFICE-GLO-SST-L4-NRT-OBS-SST-V2", ["analysed_sst"], start - dt.timedelta(days=3), end, False)
+        n = 0
+        for t, d, a, la, lo in daily_frames(ds, "analysed_sst"):
+            if d in days and d not in sst_by_day:
+                sst_by_day[d] = pack_sst(a - 273.15, la, lo, t, "satélite (OSTIA, Copernicus)")
+                n += 1
+        log(f"Temperatura (satélite OSTIA) preencheu {n} dia(s)")
+
     def chl_obs():
         ds = cm_open("cmems_obs-oc_glo_bgc-plankton_nrt_l4-gapfree-multi-4km_P1D", ["CHL"], start - dt.timedelta(days=3), end, False)
         for t, d, a, la, lo in daily_frames(ds, "CHL"):
@@ -400,6 +410,7 @@ def copernicus(days: list[str], sst_by_day: dict, chl_by_day: dict, cur_by_day: 
         log(f"Clorofila (modelo) preencheu {n} dia(s)")
 
     attempt("correntes", cur)
+    attempt("temperatura de satélite (OSTIA)", sst_obs)
     attempt("temperatura do modelo", sst_model)
     attempt("clorofila observada", chl_obs)
     attempt("clorofila prevista", chl_model)

@@ -141,9 +141,23 @@ export default function App() {
     setState((st) => ({ ...st, ranges: { ...st.ranges, sst: REGIONS[regionId].sstRange } }));
   }, [regionId]);
 
+  // horas aparecem quando algo da tela muda de 3 em 3 horas (vento, ondas, pressão)
+  const playHours = (() => {
+    const an = animOf(state);
+    return layer(state.a).forecast || (state.b ? layer(state.b).forecast : false) || state.isobars || an === 'wind' || an === 'waves';
+  })();
   // play: avança de 3 em 3 horas, trocando de dia quando precisa
   useEffect(() => {
     if (!playing || !data) return;
+    if (!playHours) {
+      // camadas diárias (temperatura, clorofila, correntes): avança um dia
+      const id = setInterval(() => {
+        const k = days.findIndex((x) => x.date === day);
+        if (k < 0 || k + 1 >= days.length) setPlaying(false);
+        else chooseDay(days[k + 1].date);
+      }, 1800);
+      return () => clearInterval(id);
+    }
     const times = data.forecast.times;
     const id = setInterval(() => {
       setState((s) => {
@@ -158,7 +172,7 @@ export default function App() {
       });
     }, 1100);
     return () => clearInterval(id);
-  }, [playing, data, day, chooseDay]);
+  }, [playing, data, day, chooseDay, playHours, days]);
 
   const pickedWaypoint = picked ? waypoints.find((w) => Math.abs(w.lat - picked[0]) < 1e-6 && Math.abs(w.lon - picked[1]) < 1e-6) : undefined;
 
@@ -451,15 +465,6 @@ export default function App() {
           {isForecast &&
             (dayHours.length ? (
               <div className="no-scrollbar flex gap-2 overflow-x-auto px-3" role="listbox" aria-label="Hora da previsão">
-                <button
-                  type="button"
-                  onClick={() => setPlaying((p) => !p)}
-                  aria-label={playing ? 'Pausar' : 'Tocar a previsão hora a hora'}
-                  className="flex h-8 shrink-0 items-center gap-1 rounded-pill bg-accent px-3 text-[13px] font-bold text-on-accent md:h-9 md:text-sm"
-                >
-                  {playing ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
-                  {playing ? 'Pausar' : 'Play'}
-                </button>
                 {dayHours.map(({ t, i }) => (
                   <button
                     key={t}
@@ -481,6 +486,16 @@ export default function App() {
               </div>
             ))}
           <div className="no-scrollbar flex gap-2 overflow-x-auto px-3 pb-1" role="listbox" aria-label="Dia">
+            <button
+              type="button"
+              onClick={() => setPlaying((p) => !p)}
+              aria-label={playing ? 'Pausar' : isForecast ? 'Tocar a previsão de 3 em 3 horas' : 'Tocar dia a dia'}
+              title={isForecast ? 'Avança de 3 em 3 horas' : 'Avança dia a dia'}
+              className="flex h-10 shrink-0 flex-col items-center justify-center rounded-md bg-accent px-3 leading-tight text-on-accent md:h-11"
+            >
+              {playing ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}
+              <span className="text-[10px] font-semibold uppercase">{playing ? 'pausar' : isForecast ? 'horas' : 'dias'}</span>
+            </button>
             {days.map((d) => (
               <button
                 key={d.date}
