@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Crosshair, Layers, MapPin, Moon, Sun, Info, RefreshCw, Maximize2, Minimize2, ChevronUp, ChevronDown } from 'lucide-react';
+import { Crosshair, Layers, MapPin, Moon, Sun, Info, RefreshCw, Maximize2, Minimize2, ChevronUp, ChevronDown, Play, Pause, Wind } from 'lucide-react';
+import Particles from './Particles';
+import { animOf, type AnimKind, type Viewport } from './mapLayers';
 import { rankSpots } from '@/lib/marlin';
 import MarlinIcon from './MarlinIcon';
 import MarlinPanel from './MarlinPanel';
@@ -31,6 +33,7 @@ const initialState: MapState = {
   opacityB: 0.6,
   ranges: Object.fromEntries(LAYERS.map((l) => [l.id, l.range])) as MapState['ranges'],
   hour: 0,
+  anim: 'auto',
   isobars: false,
   depthLines: true,
   isotherms: false,
@@ -74,6 +77,9 @@ export default function App() {
   };
   const [refreshing, setRefreshing] = useState(false);
   const [clean, setClean] = useState(false);
+  const [viewport, setViewport] = useState<Viewport | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [animMenu, setAnimMenu] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false); // no celular a legenda começa recolhida // mapa livre: esconde barras, legenda e botões
   const [state, setState] = useState<MapState>(initialState);
   const [panel, setPanel] = useState<PanelId>(null);
@@ -135,6 +141,25 @@ export default function App() {
     setState((st) => ({ ...st, ranges: { ...st.ranges, sst: REGIONS[regionId].sstRange } }));
   }, [regionId]);
 
+  // play: avança de 3 em 3 horas, trocando de dia quando precisa
+  useEffect(() => {
+    if (!playing || !data) return;
+    const times = data.forecast.times;
+    const id = setInterval(() => {
+      setState((s) => {
+        const next = s.hour + 1;
+        if (next >= times.length) {
+          setPlaying(false);
+          return s;
+        }
+        const d = localDate(times[next]);
+        if (d !== day) chooseDay(d);
+        return { ...s, hour: next };
+      });
+    }, 1100);
+    return () => clearInterval(id);
+  }, [playing, data, day, chooseDay]);
+
   const pickedWaypoint = picked ? waypoints.find((w) => Math.abs(w.lat - picked[0]) < 1e-6 && Math.abs(w.lon - picked[1]) < 1e-6) : undefined;
 
   const locate = () => {
@@ -177,7 +202,8 @@ export default function App() {
   }
 
   const def = layer(state.a);
-  const isForecast = def.forecast || (state.b ? layer(state.b).forecast : false) || state.isobars;
+  const anim = animOf(state);
+  const isForecast = def.forecast || (state.b ? layer(state.b).forecast : false) || state.isobars || anim === 'wind' || anim === 'waves';
   const [lo, hi] = state.ranges[state.a];
   const dataDate = data ? (state.a === 'sst' ? data.sst.validAt : state.a === 'chl' ? data.chl.validAt : state.a === 'cur' ? data.currents.validAt : data.forecast.times[state.hour]) : '';
 
@@ -187,6 +213,7 @@ export default function App() {
         renderer === 'gl' ? (
         <MapView
           key={data.region.id}
+          onView={setViewport}
           onFail={() => setRenderer('2d')}
           spots={spots}
           data={data}
@@ -203,6 +230,7 @@ export default function App() {
         ) : (
         <MapView2D
           key={data.region.id}
+          onView={setViewport}
           spots={spots}
           data={data}
           state={state}
@@ -216,7 +244,9 @@ export default function App() {
           }}
         />
         )
-      ) : (
+      ) : null}
+      {data && <Particles data={data} kind={anim} hour={state.hour} viewport={viewport} />}
+      {data ? null : (
         <div className="absolute inset-0 grid place-items-center bg-map-base" aria-live="polite">
           <div className="text-center">
             <div className="mx-auto mb-3 h-1 w-40 overflow-hidden rounded-sm bg-surface-raised">
@@ -309,6 +339,51 @@ export default function App() {
         >
           <Maximize2 size={22} />
         </MapButton>
+        <div className="relative">
+          <MapButton label="Animação e camadas extras" active={animMenu || !!anim} onClick={() => setAnimMenu((m) => !m)}>
+            <Wind size={22} />
+          </MapButton>
+          {animMenu && (
+            <div className="glass absolute right-full top-0 mr-2 w-56 rounded-md border border-border p-3 text-sm shadow-card">
+              <div className="mb-1.5 text-xs font-semibold text-text-muted">Animação por cima do mapa</div>
+              {(
+                [
+                  ['auto', 'Automática'],
+                  ['wind', 'Vento'],
+                  ['waves', 'Ondas'],
+                  ['cur', 'Correntes'],
+                  ['off', 'Desligada'],
+                ] as [MapState['anim'], string][]
+              ).map(([k, label]) => (
+                <label key={k} className="flex cursor-pointer items-center gap-2 py-1">
+                  <input type="radio" name="anim" checked={state.anim === k} onChange={() => update({ anim: k })} className="accent-[var(--color-accent)]" />
+                  {label}
+                  {k === 'auto' && <span className="text-xs text-text-muted">(segue a camada)</span>}
+                </label>
+              ))}
+              <div className="mt-2 border-t border-border pt-2">
+                <label className="flex cursor-pointer items-center gap-2 py-1">
+                  <input type="checkbox" checked={state.isobars} onChange={(e) => update({ isobars: e.target.checked })} className="accent-[var(--color-accent)]" />
+                  Linhas de pressão (isóbaras)
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 py-1">
+                  <input type="checkbox" checked={state.depthLines} onChange={(e) => update({ depthLines: e.target.checked })} className="accent-[var(--color-accent)]" />
+                  Linhas de profundidade
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnimMenu(false);
+                    setPanel('layers');
+                  }}
+                  className="mt-1 text-left text-xs font-semibold text-accent"
+                >
+                  Misturar duas camadas de cor…
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
         <MapButton label="Camadas" active={panel === 'layers'} onClick={() => setPanel(panel === 'layers' ? null : 'layers')}>
           <Layers size={22} />
         </MapButton>
@@ -376,6 +451,15 @@ export default function App() {
           {isForecast &&
             (dayHours.length ? (
               <div className="no-scrollbar flex gap-2 overflow-x-auto px-3" role="listbox" aria-label="Hora da previsão">
+                <button
+                  type="button"
+                  onClick={() => setPlaying((p) => !p)}
+                  aria-label={playing ? 'Pausar' : 'Tocar a previsão hora a hora'}
+                  className="flex h-8 shrink-0 items-center gap-1 rounded-pill bg-accent px-3 text-[13px] font-bold text-on-accent md:h-9 md:text-sm"
+                >
+                  {playing ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
+                  {playing ? 'Pausar' : 'Play'}
+                </button>
                 {dayHours.map(({ t, i }) => (
                   <button
                     key={t}

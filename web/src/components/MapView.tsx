@@ -5,13 +5,15 @@ import maplibregl, { type GeoJSONSource, type Map as MLMap } from 'maplibre-gl';
 import { contours, upsample } from '@/lib/grid';
 import { arrowIcon, fieldCanvas, linesToGeoJSON } from '@/lib/render';
 import { layer, type LayerId } from '@/lib/layers';
-import { arrowLayerOf, arrowsFor, depthLabels, EMPTY, scalarField, showIsobars, spotLabel, type MapProps } from './mapLayers';
+import { staticArrowLayer, arrowsFor, depthLabels, EMPTY, scalarField, showIsobars, spotLabel, type MapProps } from './mapLayers';
 export type { MapState } from './mapLayers';
 
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-export default function MapView({ data, state, waypoints, picked, gps, flyTo, onPick, onFail, spots = [] }: MapProps) {
+export default function MapView({ data, state, waypoints, picked, gps, flyTo, onPick, onFail, onView, spots = [] }: MapProps) {
+  const onViewRef = useRef(onView);
+  onViewRef.current = onView;
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const ready = useRef(false);
@@ -48,7 +50,23 @@ export default function MapView({ data, state, waypoints, picked, gps, flyTo, on
     map.touchZoomRotate.disableRotation();
     mapRef.current = map;
 
+    let version = 0;
+    const emit = () => {
+      const c = map.getCanvas();
+      onViewRef.current?.({
+        width: c.clientWidth,
+        height: c.clientHeight,
+        version: ++version,
+        unproject: (x, y) => {
+          const p = map.unproject([x, y]);
+          return [p.lng, p.lat];
+        },
+      });
+    };
+    map.on('move', emit);
+    map.on('resize', emit);
     map.on('load', () => {
+      emit();
       map.addSource('isotherms', { type: 'geojson', data: EMPTY });
       map.addLayer({ id: 'isotherms', type: 'line', source: 'isotherms', paint: { 'line-color': '#000000', 'line-opacity': 0.45, 'line-width': 0.8 } });
       map.addSource('depth', { type: 'geojson', data: EMPTY });
@@ -131,7 +149,7 @@ export default function MapView({ data, state, waypoints, picked, gps, flyTo, on
       setField('fieldA', state.a, 1);
       setField('fieldB', state.b && state.b !== state.a ? state.b : null, state.opacityB);
 
-      const arrowLayer = arrowLayerOf(state);
+      const arrowLayer = staticArrowLayer(state);
       (map.getSource('arrows') as GeoJSONSource).setData(arrowLayer ? arrowsFor(data, arrowLayer, state.hour) : EMPTY);
 
       const p = upsample(data.forecast.pressure[state.hour], 6);

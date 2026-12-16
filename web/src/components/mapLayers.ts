@@ -6,8 +6,14 @@ import type { Loaded } from './useData';
 import type { Waypoint } from '@/lib/waypoints';
 import type { Spot } from '@/lib/marlin';
 
+export type AnimKind = 'wind' | 'waves' | 'cur';
+
+/** Como converter um ponto da tela em lon/lat; version muda a cada movimento do mapa. */
+export type Viewport = { width: number; height: number; version: number; unproject: (x: number, y: number) => [number, number] };
+
 export type MapState = {
   a: LayerId;
+  anim: 'auto' | 'off' | AnimKind; // partículas animadas por cima da cor
   b: LayerId | null;
   opacityB: number;
   ranges: Record<LayerId, [number, number]>;
@@ -28,6 +34,7 @@ export type MapProps = {
   onPick: (lat: number, lon: number) => void;
   onFail?: () => void;
   spots?: Spot[];
+  onView?: (v: Viewport) => void;
 };
 
 export const spotLabel = (s: Spot) => `${s.species === 'azul' ? 'A' : 'B'}${s.rank}`;
@@ -59,9 +66,18 @@ export function arrowsFor(d: Loaded, id: LayerId, hour: number): GeoJSON.Feature
   return EMPTY;
 }
 
-export function arrowLayerOf(state: MapState): LayerId | null {
-  return [state.a, state.b].find((id) => id === 'cur' || id === 'wind' || id === 'waves') ?? null;
+export function arrowLayerOf(state: MapState): AnimKind | null {
+  return ([state.a, state.b].find((id) => id === 'cur' || id === 'wind' || id === 'waves') as AnimKind | undefined) ?? null;
 }
+
+/** Qual campo está animado: o escolhido, ou no automático o da camada de vento/ondas/correntes. */
+export const animOf = (s: MapState): AnimKind | null => (s.anim === 'off' ? null : s.anim === 'auto' ? arrowLayerOf(s) : s.anim);
+
+/** Setas fixas só quando aquele campo não está animado. */
+export const staticArrowLayer = (s: MapState): AnimKind | null => {
+  const a = arrowLayerOf(s);
+  return a && a !== animOf(s) ? a : null;
+};
 
 /** O navegador consegue desenhar com WebGL? */
 export function hasWebGL(): boolean {

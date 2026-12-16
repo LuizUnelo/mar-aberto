@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { contours, upsample } from '@/lib/grid';
 import { fieldCanvas, type FieldCanvas } from '@/lib/render';
 import { layer } from '@/lib/layers';
-import { arrowLayerOf, arrowsFor, depthLabels, scalarField, showIsobars, spotLabel, type MapProps } from './mapLayers';
+import { staticArrowLayer, arrowsFor, depthLabels, scalarField, showIsobars, spotLabel, type MapProps } from './mapLayers';
 
 /**
  * Mapa desenhado em canvas 2D, para navegadores sem WebGL.
@@ -13,10 +13,14 @@ import { arrowLayerOf, arrowsFor, depthLabels, scalarField, showIsobars, spotLab
 type View = { lon: number; lat: number; ppd: number }; // centro e pixels por grau de longitude
 
 const K = Math.cos((20 * Math.PI) / 180); // encurtamento da longitude perto de 20° S
-const LIMITS = { west: -42.5, east: -35, south: -23, north: -17 };
 const cssVar = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
-export default function MapView2D({ data, state, waypoints, picked, gps, flyTo, onPick, spots = [] }: MapProps) {
+export default function MapView2D({ data, state, waypoints, picked, gps, flyTo, onPick, onView, spots = [] }: MapProps) {
+  const [[lw, ls], [le, ln]] = data.region.maxBounds;
+  const LIMITS = { west: lw, east: le, south: ls, north: ln };
+  const onViewRef = useRef(onView);
+  onViewRef.current = onView;
+  const vCount = useRef(0);
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -83,7 +87,7 @@ export default function MapView2D({ data, state, waypoints, picked, gps, flyTo, 
     [data, state.isobars, state.a, state.b, state.hour],
   );
   const arrows = useMemo(() => {
-    const id = arrowLayerOf(state);
+    const id = staticArrowLayer(state);
     return id ? arrowsFor(data, id, state.hour).features : [];
   }, [data, state]);
 
@@ -259,6 +263,17 @@ export default function MapView2D({ data, state, waypoints, picked, gps, flyTo, 
       ctx.restore();
     });
   }, [view, size, fieldA, fieldB, state, depthLines, depthTags, isotherms, isobars, arrows, data, waypoints, picked, gps, spots]);
+
+  // conta para as partículas onde está cada pixel
+  useEffect(() => {
+    if (!view || !size.w) return;
+    onViewRef.current?.({
+      width: size.w,
+      height: size.h,
+      version: ++vCount.current,
+      unproject: (x, y) => [view.lon + (x - size.w / 2) / (view.ppd * K), view.lat - (y - size.h / 2) / view.ppd],
+    });
+  }, [view, size]);
 
   // arrastar, pinça, roda do mouse e toque
   useEffect(() => {
