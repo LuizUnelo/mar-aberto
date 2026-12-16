@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Crosshair, Layers, MapPin, Moon, Sun, Info, RefreshCw, Maximize2, Minimize2, ChevronUp, ChevronDown, Play, Pause, Wind } from 'lucide-react';
+import { Crosshair, Layers, MapPin, Moon, Sun, Info, RefreshCw, Maximize2, Minimize2, ChevronUp, ChevronDown, Play, Pause, Wind, Ship, X } from 'lucide-react';
 import Particles from './Particles';
 import { animOf, type AnimKind, type Viewport } from './mapLayers';
 import { rankSpots } from '@/lib/marlin';
@@ -80,6 +80,7 @@ export default function App() {
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [playing, setPlaying] = useState(false);
   const [animMenu, setAnimMenu] = useState(false);
+  const [ais, setAis] = useState(false); // mapa de barcos ao vivo (VesselFinder)
   const [legendOpen, setLegendOpen] = useState(false); // no celular a legenda começa recolhida // mapa livre: esconde barras, legenda e botões
   const [state, setState] = useState<MapState>(initialState);
   const [panel, setPanel] = useState<PanelId>(null);
@@ -398,6 +399,9 @@ export default function App() {
             </div>
           )}
         </div>
+        <MapButton label="Barcos ao vivo (AIS)" active={ais} onClick={() => setAis(true)}>
+          <Ship size={22} />
+        </MapButton>
         <MapButton label="Camadas" active={panel === 'layers'} onClick={() => setPanel(panel === 'layers' ? null : 'layers')}>
           <Layers size={22} />
         </MapButton>
@@ -668,6 +672,20 @@ export default function App() {
               Desfazer
             </button>
           )}
+        </div>
+      )}
+      {ais && (
+        <div className="fixed inset-0 z-40 flex flex-col bg-bg" role="dialog" aria-label="Barcos ao vivo (AIS)">
+          <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+            <div className="min-w-0">
+              <div className="font-bold">Barcos ao vivo (AIS) · {REGIONS[regionId].short}</div>
+              <div className="truncate text-xs text-text-muted">Mapa do VesselFinder. Toque num barco para ver nome e tipo. Cobertura boa perto da costa; muitas lanchas não têm AIS.</div>
+            </div>
+            <button type="button" onClick={() => setAis(false)} className="flex shrink-0 items-center gap-1 rounded-pill bg-accent px-3 py-1.5 text-sm font-bold text-on-accent">
+              <X size={16} aria-hidden /> Voltar ao mapa
+            </button>
+          </div>
+          <iframe title="Mapa de barcos (VesselFinder)" src={`./ais.html?r=${regionId}`} className="min-h-0 flex-1 border-0" />
         </div>
       )}
     </main>
