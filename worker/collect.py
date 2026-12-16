@@ -463,7 +463,8 @@ def main_region() -> int:
             old = session.get(f"{SITE}/data/{SUB + '/' if SUB else ''}days/{d}.json", timeout=60).json()
             kept = []
             for key, src in (("sst", sst_by_day), ("chl", chl_by_day), ("cur", cur_by_day)):
-                if d not in src and key in old:
+                # clorofila de modelo não é reaproveitada: o site mostra o último satélite nesses dias
+                if d not in src and key in old and not (key == "chl" and "modelo" in old[key].get("source", "")):
                     src[d] = old[key]
                     kept.append(key)
             if kept:
